@@ -38,7 +38,7 @@ export default function RatingPage({ params }) {
                     setOrderId(id);
                 }
 
-                const response = await api.get(`/Orders/${id}`);
+                const response = await api.get(`/Orders/${id}/rating`);
                 const fetchedOrder = response?.data?.washOrder;
 
                 if (!fetchedOrder) {
