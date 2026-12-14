@@ -17,6 +17,8 @@ import { Loader } from '@/components/shared/Loader';
 export default function PackageSelection({
   onBack,
   onSelect,
+  onPackageChange,
+  onAddonsChange,
   initialPackage,
   initialAddons = []
 }) {
@@ -26,13 +28,10 @@ export default function PackageSelection({
   const [error, setError] = useState('');
   const [retryCount, setRetryCount] = useState(0);
 
-  const [selectedPkg, setSelectedPkg] = useState(
-    initialPackage || null
-  );
-
-  const [selectedAddons, setSelectedAddons] = useState(
-    initialAddons
-  );
+  const selectedPkg = initialPackage;
+  const selectedAddons = initialAddons;
+  const setSelectedPkg = onPackageChange;
+  const setSelectedAddons = onAddonsChange;
 
   useEffect(() => {
     let active = true;
@@ -82,7 +81,7 @@ export default function PackageSelection({
     return () => {
       active = false;
     };
-  }, [retryCount]);
+  }, [retryCount, setSelectedPkg, setSelectedAddons]);
 
   const isSameItem = (a, b) => {
     if (!a || !b) return false;

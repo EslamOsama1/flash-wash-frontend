@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAdminDashboard } from '@/components/admin/AdminDashboardProvider';
 import {
     ClipboardList,
     AlertTriangle,
@@ -10,7 +10,6 @@ import {
     RefreshCw,
 } from 'lucide-react';
 
-import { api } from '@/lib/api';
 import CancellationRequests from '@/components/operations/CancellationRequests';
 
 const statsConfig = [
@@ -47,69 +46,8 @@ const statsConfig = [
 ];
 
 export default function AdminDashboard() {
-    const [stats, setStats] = useState({
-        pending: 0,
-        needsAttention: 0,
-        waiting: 0,
-        washing: 0,
-        completed: 0,
-        late: 0,
-    });
-
-    const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
-    const [error, setError] = useState('');
-    const [cancellationRequests, setCancellationRequests] = useState([]);
-    const dashboardRevision = useRef(0);
-
-    const fetchDashboard = useCallback(() => {
-        const revision = ++dashboardRevision.current;
-        return api.get('/operations/dashboard').then(res => {
-            if (revision !== dashboardRevision.current) return;
-
-            const dashboardStats =
-                res?.data?.stats;
-
-            if (!dashboardStats) {
-                throw new Error('Dashboard stats not found');
-            }
-
-            setError('');
-            setCancellationRequests(res.data.cancellationRequests ?? []);
-            setStats({
-                pending: dashboardStats.pending ?? 0,
-                needsAttention: dashboardStats.needsAttention ?? 0,
-                waiting: dashboardStats.waiting ?? 0,
-                washing: dashboardStats.washing ?? 0,
-                completed: dashboardStats.completed ?? 0,
-                late: dashboardStats.late ?? 0,
-            });
-        }).catch(err => {
-            if (revision !== dashboardRevision.current) return;
-            console.error('ADMIN DASHBOARD ERROR:', err);
-
-            setError(
-                err?.response?.data?.message ||
-                err?.message ||
-                'Failed to load dashboard data.'
-            );
-        }).finally(() => {
-            if (revision === dashboardRevision.current) {
-                setLoading(false);
-                setRefreshing(false);
-            }
-        });
-    }, []);
-
-    useEffect(() => {
-        fetchDashboard();
-        return () => { dashboardRevision.current += 1; };
-    }, [fetchDashboard]);
-
-    const handleRefresh = async () => {
-        setRefreshing(true);
-        await fetchDashboard();
-    };
+    const { stats, loading, refreshing, error, cancellationRequests,
+        refresh: handleRefresh, invalidate } = useAdminDashboard();
 
     return (
         <div className="min-h-screen" >
@@ -334,7 +272,7 @@ export default function AdminDashboard() {
 
                 {!loading && (
                     <div className="mt-6 empty:hidden">
-                        <CancellationRequests orders={cancellationRequests} onApproved={handleRefresh} />
+                        <CancellationRequests orders={cancellationRequests} onApproved={invalidate} />
                     </div>
                 )}
 

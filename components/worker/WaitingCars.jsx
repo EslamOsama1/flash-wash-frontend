@@ -14,7 +14,7 @@ import {
 import { Button } from '@/components/shared/Button';
 import PhotoUpload from './PhotoUpload';
 
-export default function WaitingCars({ cars, onStart }) {
+export default function WaitingCars({ cars, onStart, onSubmitting }) {
   const [selectedOrder, setSelectedOrder] = useState(null);
 
   if (selectedOrder) {
@@ -22,6 +22,7 @@ export default function WaitingCars({ cars, onStart }) {
       <PhotoUpload
         order={selectedOrder}
         action="start"
+        onSubmitting={onSubmitting}
         onCancel={() => setSelectedOrder(null)}
         onSuccess={(updatedOrder) => onStart(updatedOrder)}
       />

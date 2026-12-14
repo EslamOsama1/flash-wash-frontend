@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useAdminDashboard } from './AdminDashboardProvider';
 import LogoutButton from './LogoutButton';
 import { api } from '@/lib/api';
 
@@ -35,7 +36,21 @@ const menuItems = [
     { label: 'Quality', href: '/admin/quality', icon: Star },
 ];
 
+function AttentionBadge({ count }) {
+    if (!count) return null;
+    return (
+        <span
+            aria-label={`${count} unresolved orders`}
+            className="relative ml-auto inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-bold tabular-nums text-white"
+        >
+            <span aria-hidden="true" className="absolute -inset-1 rounded-full border-2 border-red-400/50 motion-safe:animate-pulse" />
+            {count}
+        </span>
+    );
+}
+
 export default function AdminSidebar() {
+    const { count } = useAdminDashboard();
     const pathname = usePathname();
     const isAccountActive = pathname.startsWith('/admin/account');
 
@@ -197,6 +212,7 @@ export default function AdminSidebar() {
                                 >
                                     <Icon size={19} strokeWidth={isActive ? 2.4 : 2} />
                                     <span>{item.label}</span>
+                                    {item.href === '/admin/needs-attention' && <AttentionBadge count={count} />}
                                 </Link>
                             );
                         })}
@@ -279,6 +295,7 @@ export default function AdminSidebar() {
                             >
                                 <Icon size={19} strokeWidth={isActive ? 2.4 : 2} />
                                 <span>{item.label}</span>
+                                {item.href === '/admin/needs-attention' && <AttentionBadge count={count} />}
                             </Link>
                         );
                     })}

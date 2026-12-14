@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { waitingPoller } from '@/lib/wash.mjs';
 import { api } from '@/lib/api';
 
 import WaitingCars from '@/components/worker/WaitingCars';
@@ -13,8 +14,12 @@ export default function WorkerPage() {
   const [waitingCars, setWaitingCars] = useState([]);
 
   const [isCheckedIn, setIsCheckedIn] = useState(false);
+  const [initialAttendance, setInitialAttendance] = useState();
   const [attendanceLoading, setAttendanceLoading] = useState(true);
 
+  const [poll] = useState(waitingPoller);
+  const [initialized, setInitialized] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // =========================
@@ -29,7 +34,8 @@ export default function WorkerPage() {
 
       console.log('WORKER ATTENDANCE:', res);
 
-      const attendance = res?.data?.attendance;
+      const attendance = res?.data?.attendance ?? null;
+      setInitialAttendance(attendance);
 
       const checkedIn =
         !!attendance?.checkIn?.time &&
@@ -66,6 +72,7 @@ export default function WorkerPage() {
 
       if (order && order.status === 'washing') {
         setActiveWash(order);
+        setLoading(false);
       } else {
         setActiveWash(null);
       }
@@ -78,7 +85,7 @@ export default function WorkerPage() {
   // FETCH WAITING CARS
   // =========================
 
-  const fetchCars = useCallback(async () => {
+  const fetchCars = useCallback(async (current) => {
     try {
       const res = await api.get('/Orders/waiting');
 
@@ -92,7 +99,7 @@ export default function WorkerPage() {
         (car) => car.status === 'waiting'
       );
 
-      setWaitingCars(waiting);
+      if (current()) setWaitingCars(waiting);
     } catch (err) {
       console.error(
         'FAILED TO FETCH WAITING CARS:',
@@ -101,7 +108,7 @@ export default function WorkerPage() {
 
       // Keep the current UI state if polling temporarily fails.
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   }, []);
 
@@ -110,46 +117,22 @@ export default function WorkerPage() {
   // =========================
 
   useEffect(() => {
+    let cancelled = false;
     const initializeWorker = async () => {
       const checkedIn = await fetchAttendance();
-
-      if (!checkedIn) {
-        setActiveWash(null);
-        setWaitingCars([]);
-        setLoading(false);
-        return;
-      }
-
-      // Restore active wash after refresh.
-      await fetchActiveWash();
-
-      // Fetch waiting cars.
-      await fetchCars();
+      if (cancelled) return;
+      if (checkedIn) await fetchActiveWash();
+      else setLoading(false);
+      if (!cancelled) setInitialized(true);
     };
-
-    initializeWorker();
-  }, [fetchAttendance, fetchActiveWash, fetchCars]);
-
-  // =========================
-  // WAITING CARS POLLING
-  // =========================
+    queueMicrotask(() => { if (!cancelled) initializeWorker(); });
+    return () => { cancelled = true; };
+  }, [fetchAttendance, fetchActiveWash]);
 
   useEffect(() => {
-    // Do not request waiting cars after check-out or while a wash is active.
-    if (!isCheckedIn || activeWash) {
-      return;
-    }
-
-    fetchCars();
-
-    const interval = setInterval(() => {
-      fetchCars();
-    }, 5000);
-
-    return () => {
-      clearInterval(interval);
-    };
-  }, [isCheckedIn, activeWash, fetchCars]);
+    if (!initialized || !isCheckedIn || activeWash || submitting) return;
+    return poll(fetchCars);
+  }, [initialized, isCheckedIn, activeWash, submitting, poll, fetchCars]);
 
   // =========================
   // LOADING
@@ -171,6 +154,7 @@ export default function WorkerPage() {
   return (
     <div className="min-h-screen">
       <WorkerAttendance
+        initialAttendance={initialAttendance}
         onAttendanceChange={(checkedIn) => {
           setIsCheckedIn(checkedIn);
 
@@ -185,14 +169,12 @@ export default function WorkerPage() {
           {activeWash ? (
             <ActiveWash
               order={activeWash}
-              onFinish={async () => {
-                setActiveWash(null);
-                await fetchCars();
-              }}
+              onFinish={() => setActiveWash(null)}
             />
           ) : (
             <WaitingCars
               cars={waitingCars}
+              onSubmitting={setSubmitting}
               onStart={(order) => {
                 setActiveWash(order);
               }}

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useAdminDashboard } from '@/components/admin/AdminDashboardProvider';
 import {
     AlertTriangle,
     RefreshCw,
@@ -15,47 +16,15 @@ import {
 import { api } from '@/lib/api';
 
 export default function NeedsAttentionPage() {
-    const [orders, setOrders] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
+    const { orders, loading, refreshing, refresh, resolveOrder, error: loadError } = useAdminDashboard();
     const [actionLoading, setActionLoading] = useState(null);
-    const [error, setError] = useState('');
+    const [actionError, setError] = useState('');
+    const error = actionError || loadError;
 
-    const fetchOrders = async () => {
-        try {
-            setRefreshing(true);
-            setError('');
-
-            const res = await api.get('/operations/dashboard');
-
-            console.log(
-                'NEEDS ATTENTION RESPONSE:',
-                res.data
-            );
-
-            setOrders(
-                res?.data?.needsAttentionOrders || []
-            );
-        } catch (err) {
-            console.error(
-                'NEEDS ATTENTION ERROR:',
-                err
-            );
-
-            setError(
-                err?.response?.data?.message ||
-                err?.message ||
-                'Failed to load orders.'
-            );
-        } finally {
-            setLoading(false);
-            setRefreshing(false);
-        }
+    const fetchOrders = () => {
+        setError('');
+        return refresh();
     };
-
-    useEffect(() => {
-        fetchOrders();
-    }, []);
 
     // ================= APPROVE PAYMENT =================
 
@@ -68,13 +37,7 @@ export default function NeedsAttentionPage() {
                 `/Orders/${orderId}/payment/approve`
             );
 
-            // Remove order from Needs Attention
-            setOrders((prev) =>
-                prev.filter(
-                    (order) =>
-                        (order._id || order.id) !== orderId
-                )
-            );
+            resolveOrder(orderId);
         } catch (err) {
             console.error(
                 'APPROVE PAYMENT ERROR:',
@@ -105,12 +68,7 @@ export default function NeedsAttentionPage() {
                 }
             );
 
-            setOrders((prev) =>
-                prev.filter(
-                    (order) =>
-                        (order._id || order.id) !== orderId
-                )
-            );
+            resolveOrder(orderId);
         } catch (err) {
             console.error(
                 'REJECT PAYMENT ERROR:',

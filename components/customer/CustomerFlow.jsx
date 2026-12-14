@@ -22,18 +22,8 @@ const STEPS = {
   RATING: 'RATING',
 };
 
-const getOrderStep = (existingOrder) => {
-  if (['cancelled', 'completed', 'waiting', 'washing'].includes(existingOrder.status)) {
-    return STEPS.STATUS;
-  }
-
-  if (existingOrder.status !== 'pending') return null;
-  if (existingOrder.needsAttention) return STEPS.REVIEW;
-  if (existingOrder.paymentStatus === 'pending') return STEPS.PAYMENT;
-  if (existingOrder.paymentStatus === 'paid') return STEPS.STATUS;
-
-  return null;
-};
+import { orderStep as getOrderStep, allowedStep, totalFor, applyPrices,
+  paymentVersion, pendingKey, createOnce, checkoutLock } from '@/lib/checkout.mjs';
 
 export default function CustomerFlow() {
   const [currentStep, setCurrentStep] = useState(STEPS.INFO);
@@ -44,83 +34,159 @@ export default function CustomerFlow() {
   const [isInitializing, setIsInitializing] = useState(true);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [restoreError, setRestoreError] = useState('');
-  const [isCreatingOrder, setIsCreatingOrder] = useState(false);
-  const creationInFlight = useRef(false);
+  const changedQuote = useRef(false);
+  const submitting = useRef(false);
+  const historyId = useRef('');
 
-  // Load saved customer data and active order
+  const navigate = step => {
+    window.history.pushState({ checkout: historyId.current, step }, '', window.location.href);
+    setCurrentStep(step);
+  };
+
+  useEffect(() => {
+    if (isInitializing || restoreError) return;
+    if (!historyId.current) {
+      historyId.current = crypto.getRandomValues(new Uint32Array(4)).join('-');
+      window.history.replaceState({ checkout: historyId.current, step: currentStep }, '', window.location.href);
+    }
+    const onPop = (event) => {
+      if (submitting.current && !order && event.state?.checkout === historyId.current &&
+          event.state.step !== STEPS.PAYMENT) {
+        window.history.forward();
+        return;
+      }
+      if (submitting.current || order || storage.get('activeOrderId') || storage.get(pendingKey)) {
+        window.history.replaceState({ checkout: historyId.current, step: currentStep }, '', window.location.href);
+        if (!order && !submitting.current) {
+          setIsInitializing(true);
+          setRestoreAttempt(value => value + 1);
+        }
+        return;
+      }
+      const step = event.state?.checkout === historyId.current ? event.state.step : 'INFO';
+      setCurrentStep(allowedStep(step, customerData, selectedPackage));
+    };
+    const preventExit = event => {
+      if (!submitting.current) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('popstate', onPop);
+    window.addEventListener('beforeunload', preventExit);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('beforeunload', preventExit);
+    };
+  }, [isInitializing, restoreError, currentStep, order, customerData, selectedPackage]);
+
+  useEffect(() => {
+    const sync = event => {
+      if (event.key === 'activeOrderId' && event.newValue && !submitting.current) {
+        setIsInitializing(true);
+        setRestoreAttempt(value => value + 1);
+      }
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+
   useEffect(() => {
     let active = true;
-    const saved = storage.get('customerData');
+    const restore = () => {
+      const saved = storage.get('customerData');
 
-    if (saved) {
-      setCustomerData(saved);
-    }
+      if (saved) {
+        setCustomerData(saved);
+      }
 
-    const activeOrderId = storage.get('activeOrderId');
+      const activeOrderId = storage.get('activeOrderId');
+      // A reload can happen between persisting the ID and clearing the retry record.
+      if (activeOrderId && storage.get(pendingKey)) storage.remove(pendingKey);
+      if (!activeOrderId && storage.get(pendingKey)) {
+        setRestoreError('');
+        checkoutLock(async () => {
+          if (!active || storage.get('activeOrderId') || !storage.get(pendingKey)) return;
+          await createOnce(storage, api.post);
+        }).then(() => {
+          if (active) setRestoreAttempt(value => value + 1);
+        }).catch(error => {
+          if (!active) return;
+          if (!storage.get(pendingKey)) {
+            alert(error.data?.code === 'PRICE_CHANGED' ? 'تغير السعر، يرجى مراجعة الطلب' : error.message);
+            setCurrentStep(STEPS.INFO);
+          } else {
+            setRestoreError('تعذر التحقق من الطلب. يرجى إعادة المحاولة');
+          }
+          setIsInitializing(false);
+        });
+        return;
+      }
 
-    if (!activeOrderId) {
-      setIsInitializing(false);
-      return;
-    }
+      if (!activeOrderId) {
+        setIsInitializing(false);
+        return;
+      }
 
-    setRestoreError('');
-    api.get(`/Orders/${activeOrderId}`)
-      .then((response) => {
-        const fetchedOrder = response?.data?.washOrder;
-        const nextStep = fetchedOrder && getOrderStep(fetchedOrder);
+      setRestoreError('');
+      api.get(`/Orders/${activeOrderId}`)
+        .then((response) => {
+          const fetchedOrder = response?.data?.washOrder;
+          const nextStep = fetchedOrder && getOrderStep(fetchedOrder);
 
-        if (
-          !fetchedOrder?._id ||
-          String(fetchedOrder._id) !== String(activeOrderId) ||
-          !nextStep ||
-          (nextStep === STEPS.PAYMENT &&
-            (typeof fetchedOrder.package !== 'object' ||
-              !fetchedOrder.package ||
-              !Array.isArray(fetchedOrder.addOns)))
-        ) {
-          throw new Error('The saved order could not be verified.');
-        }
+          if (
+            !fetchedOrder?._id ||
+            String(fetchedOrder._id) !== String(activeOrderId) ||
+            !nextStep ||
+            (nextStep === STEPS.PAYMENT &&
+              (typeof fetchedOrder.package !== 'object' ||
+                !fetchedOrder.package ||
+                !Array.isArray(fetchedOrder.addOns)))
+          ) {
+            throw new Error('The saved order could not be verified.');
+          }
 
-        if (!active) return;
+          if (!active) return;
 
-        const restoredCustomer = {
-          customerName: fetchedOrder.customerName,
-          phone: fetchedOrder.phone,
-          car: fetchedOrder.car,
-          plateNumber: fetchedOrder.plateNumber,
-          helper: fetchedOrder.helper?._id || fetchedOrder.helper || '',
-        };
+          const restoredCustomer = {
+            customerName: fetchedOrder.customerName,
+            phone: fetchedOrder.phone,
+            car: fetchedOrder.car,
+            plateNumber: fetchedOrder.plateNumber,
+            helper: fetchedOrder.helper?._id || fetchedOrder.helper || '',
+          };
 
-        setCustomerData(restoredCustomer);
-        storage.set('customerData', restoredCustomer);
-        setOrder(fetchedOrder);
+          setCustomerData(restoredCustomer);
+          storage.set('customerData', restoredCustomer);
+          setOrder(fetchedOrder);
 
-        setSelectedPackage(fetchedOrder.package && typeof fetchedOrder.package === 'object'
-          ? { ...fetchedOrder.package, price: fetchedOrder.packagePrice }
-          : null);
-        setSelectedAddons(Array.isArray(fetchedOrder.addOns)
-          ? fetchedOrder.addOns.map((addon, index) => ({
-            ...addon,
-            ...fetchedOrder.addOnSnapshots?.[index],
-          }))
-          : []);
-        setCurrentStep(nextStep);
-      })
-      .catch((err) => {
-        if (!active) return;
-        console.error('FAILED TO RESTORE ORDER:', err);
-        if (err.status === 404 && err.message === 'Wash order not found') {
-          storage.remove('activeOrderId');
-          setOrder(null);
-          setCurrentStep(STEPS.INFO);
-        } else {
-          setRestoreError('Unable to verify your existing order. Please retry before creating another order.');
-        }
-      })
-      .finally(() => {
-        if (active) setIsInitializing(false);
-      });
-
+          setSelectedPackage(fetchedOrder.package && typeof fetchedOrder.package === 'object'
+            ? { ...fetchedOrder.package, price: fetchedOrder.packagePrice }
+            : null);
+          setSelectedAddons(Array.isArray(fetchedOrder.addOns)
+            ? fetchedOrder.addOns.map((addon, index) => ({
+              ...addon,
+              ...fetchedOrder.addOnSnapshots?.[index],
+            }))
+            : []);
+          setCurrentStep(nextStep);
+        })
+        .catch((err) => {
+          if (!active) return;
+          console.error('FAILED TO RESTORE ORDER:', err);
+          if (err.status === 404 && err.message === 'Wash order not found') {
+            storage.remove('activeOrderId');
+            setOrder(null);
+            setCurrentStep(STEPS.INFO);
+          } else {
+            setRestoreError('Unable to verify your existing order. Please retry before creating another order.');
+          }
+        })
+        .finally(() => {
+          if (active) setIsInitializing(false);
+        });
+    };
+    // Skip a discarded mount before starting any restore request.
+    queueMicrotask(() => { if (active) restore(); });
     return () => {
       active = false;
     };
@@ -132,88 +198,68 @@ export default function CustomerFlow() {
   };
 
   const handleInfoSubmit = (data) => {
+    if (storage.get('activeOrderId') || storage.get(pendingKey)) {
+      retryRestore();
+      return;
+    }
     setCustomerData(data);
     storage.set('customerData', data);
-    setCurrentStep(STEPS.PACKAGES);
+    navigate(STEPS.PACKAGES);
   };
 
   const handlePackageSubmit = (pkg, addons) => {
     setSelectedPackage(pkg);
     setSelectedAddons(addons);
-    setCurrentStep(STEPS.SUMMARY);
+    navigate(STEPS.SUMMARY);
   };
 
-  const handleOrderConfirm = async () => {
-    if (creationInFlight.current) return;
-
-    if (order?._id || order?.id) {
-      retryRestore();
-      return;
-    }
-
-    if (storage.get('activeOrderId')) {
-      retryRestore();
-      return;
-    }
-
-    creationInFlight.current = true;
-    setIsCreatingOrder(true);
-
-    try {
-      const payload = {
-        customerName: customerData.customerName,
-        phone: customerData.phone,
-        car: customerData.car,
-        plateNumber: customerData.plateNumber,
-        package: selectedPackage._id,
-        addOns: selectedAddons.map((addon) => addon._id),
-        helper: customerData.helper || null,
-      };
-
-
-      console.log('CREATE ORDER PAYLOAD:', payload);
-
-      const res = await api.post('/Orders/', payload);
-
-      if (!res?.data?.newOrder?._id) {
-        throw new Error('Order was created but response is invalid');
+  const draftTotal = totalFor(selectedPackage, selectedAddons);
+  const submitPayment = async formData => {
+    if (submitting.current) throw new Error('الطلب قيد التنفيذ');
+    if (!order && changedQuote.current) {
+      if (!window.confirm('هل تؤكد إجمالي الطلب الجديد ' + draftTotal + ' جنيه؟')) {
+        throw new Error('يرجى تأكيد السعر الجديد');
       }
-
-      const newOrder = res.data.newOrder;
-
-      setOrder(newOrder);
-      setSelectedPackage((selected) => ({
-        ...selected,
-        price: newOrder.packagePrice,
-      }));
-      const selectedAddonsById = new Map(
-        selectedAddons.map((addon) => [String(addon._id), addon])
-      );
-      setSelectedAddons((newOrder.addOns || []).map((addonId, index) => ({
-        ...selectedAddonsById.get(String(addonId)),
-        _id: addonId,
-        ...newOrder.addOnSnapshots?.[index],
-      })));
-
-      storage.set('activeOrderCancellation', {
-        orderId: newOrder._id,
-        token: res.data.cancellationToken,
-      });
-      storage.set('activeOrderId', newOrder._id);
-
-      setCurrentStep(STEPS.PAYMENT);
-    } catch (err) {
-      console.error('CREATE ORDER ERROR:', err);
-
-      alert(`Failed to create order: ${err.message}`);
-    } finally {
-      creationInFlight.current = false;
-      setIsCreatingOrder(false);
+      changedQuote.current = false;
+    }
+    submitting.current = true;
+    let target = order;
+    try {
+      if (!target) {
+        target = await checkoutLock(() => createOnce(storage, api.post, {
+          customer: customerData, pkg: selectedPackage, addons: selectedAddons,
+        }));
+        setOrder(target);
+        if (target.totalPrice !== draftTotal || getOrderStep(target) !== STEPS.PAYMENT) {
+          throw new Error('يرجى مراجعة الطلب قبل الدفع');
+        }
+      }
+      const response = await api.post('/Orders/' + target._id + '/payment', formData);
+      const updated = response?.data?.washOrder;
+      if (!updated?._id) throw new Error('تعذر تأكيد الدفع');
+      return updated;
+    } catch (error) {
+      submitting.current = false;
+      if (!target && error.data?.code === 'PRICE_CHANGED') {
+        changedQuote.current = true;
+        const [pkg, addons] = applyPrices(selectedPackage, selectedAddons, error.data);
+        setSelectedPackage(pkg);
+        setSelectedAddons(addons);
+        alert('تغير إجمالي الطلب إلى ' + error.data.totalPrice + ' جنيه. يرجى مراجعة السعر وتأكيد الطلب من جديد.');
+        // Require a new confirmation, even if the customer uses browser Forward.
+        window.history.back();
+      } else if (!target && (storage.get(pendingKey) || storage.get('activeOrderId'))) {
+        retryRestore();
+      } else if (target && (!error.status || error.status >= 500)) {
+        // Payment may have succeeded despite a lost response. Check before retrying.
+        retryRestore();
+      }
+      throw error;
     }
   };
 
   const handlePaymentComplete = (updatedOrder) => {
-    console.log('PAYMENT COMPLETED ORDER:', updatedOrder);
+    submitting.current = false;
     console.log('NEEDS ATTENTION:', updatedOrder?.needsAttention);
     console.log('ORDER ID:', updatedOrder?._id || updatedOrder?.id);
 
@@ -247,13 +293,16 @@ export default function CustomerFlow() {
     // Clear the previous order and package selections only.
     storage.remove('activeOrderId');
     storage.remove('activeOrderCancellation');
+    storage.remove(pendingKey);
 
     setOrder(null);
     setSelectedPackage(null);
     setSelectedAddons([]);
 
     // Return directly to package selection.
-    setCurrentStep(STEPS.PACKAGES);
+    historyId.current = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    window.history.replaceState({ checkout: historyId.current, step: STEPS.INFO }, '', window.location.href);
+    navigate(STEPS.PACKAGES);
   };
 
   if (isInitializing) {
@@ -280,6 +329,7 @@ export default function CustomerFlow() {
       {currentStep === STEPS.INFO && (
         <CustomerForm
           initialData={customerData}
+          onDraft={setCustomerData}
           onSubmit={handleInfoSubmit}
         />
       )
@@ -288,7 +338,9 @@ export default function CustomerFlow() {
       {
         currentStep === STEPS.PACKAGES && (
           <PackageSelection
-            onBack={() => setCurrentStep(STEPS.INFO)}
+            onBack={() => window.history.back()}
+            onPackageChange={setSelectedPackage}
+            onAddonsChange={setSelectedAddons}
             onSelect={handlePackageSubmit}
             initialPackage={selectedPackage}
             initialAddons={selectedAddons}
@@ -299,20 +351,12 @@ export default function CustomerFlow() {
       {
         currentStep === STEPS.SUMMARY && (
           <OrderSummary
-            customerData={order || customerData}
+            customerData={customerData}
             pkg={selectedPackage}
             addons={selectedAddons}
-            totalPrice={order?.totalPrice}
-            isLoading={isCreatingOrder}
-            onBack={() => {
-              if (creationInFlight.current) return;
-              if (order) {
-                retryRestore();
-              } else {
-                setCurrentStep(STEPS.PACKAGES);
-              }
-            }}
-            onConfirm={handleOrderConfirm}
+            totalPrice={draftTotal}
+            onBack={() => window.history.back()}
+            onConfirm={() => navigate(STEPS.PAYMENT)}
           />
         )
       }
@@ -320,9 +364,11 @@ export default function CustomerFlow() {
       {
         currentStep === STEPS.PAYMENT && (
           <PaymentUpload
-            order={order}
+            key={paymentVersion(selectedPackage, selectedAddons, order?.totalPrice ?? draftTotal)}
+            total={order?.totalPrice ?? draftTotal}
+            submitPayment={submitPayment}
             onComplete={handlePaymentComplete}
-            onBack={() => setCurrentStep(STEPS.SUMMARY)}
+            onBack={order ? null : () => window.history.back()}
           />
         )
       }

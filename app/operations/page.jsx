@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { notifyOrderChange } from '@/lib/adminDashboard.mjs';
 import { api } from '@/lib/api';
 import { Loader } from '@/components/shared/Loader';
 import { Button } from '@/components/shared/Button';
@@ -96,6 +97,7 @@ export default function OperationsDashboard() {
     pending.add(orderId);
     try {
       await api.patch(`/operations/orders/${orderId}/${action}`);
+      notifyOrderChange();
       await refreshAfterAction();
     } catch (err) {
       if (action === 'remove') {

@@ -35,7 +35,7 @@ const copyToClipboard = async (value) => {
 // COMPONENT
 // =====================================================
 
-export default function PaymentUpload({ order, onComplete, onBack }) {
+export default function PaymentUpload({ total, submitPayment, onComplete, onBack }) {
   const [method, setMethod] = useState('vodafone_cash');
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -76,14 +76,14 @@ export default function PaymentUpload({ order, onComplete, onBack }) {
   console.log('CURRENT PAYMENT SETTINGS:', paymentSettings);
 
   const handleFileChange = (e) => {
-    if (e.target.files && e.target.files[0]) {
+    if (!loading && e.target.files && e.target.files[0]) {
       setFile(e.target.files[0]);
       setError('');
     }
   };
 
   const removeFile = () => {
-    setFile(null);
+    if (!loading) setFile(null);
   };
 
   // =====================================================
@@ -107,6 +107,10 @@ export default function PaymentUpload({ order, onComplete, onBack }) {
   // =====================================================
 
   const selectMethod = (selectedMethod) => {
+    if (loading || method === selectedMethod) return;
+    setFile(null);
+    setSuccess('');
+    setCopied('');
     setMethod(selectedMethod);
     setError('');
   };
@@ -117,6 +121,7 @@ export default function PaymentUpload({ order, onComplete, onBack }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
 
     if (method !== 'cash' && !file) {
       setError('Please upload a payment screenshot');
@@ -135,18 +140,7 @@ export default function PaymentUpload({ order, onComplete, onBack }) {
         formData.append('photo', file);
       }
 
-      const orderId = order.id || order._id;
-
-      const res = await api.post(
-        `/Orders/${orderId}/payment`,
-        formData
-      );
-
-      const updatedOrder = res?.data?.washOrder;
-
-      if (!updatedOrder?._id) {
-        throw new Error('Backend did not return a valid wash order');
-      }
+      const updatedOrder = await submitPayment(formData);
 
       setSuccess(
         method === 'cash'
@@ -170,7 +164,7 @@ export default function PaymentUpload({ order, onComplete, onBack }) {
     }
   };
 
-  const total = order?.totalPrice ?? order?.totalAmount ?? 0;
+
 
   const vodafoneCashNumber =
     paymentSettings?.vodafoneCashNumber || '';
@@ -252,7 +246,8 @@ export default function PaymentUpload({ order, onComplete, onBack }) {
       <div className="px-6 pt-5 md:px-8">
         <button
           type="button"
-          onClick={onBack}
+          disabled={loading || !onBack}
+          onClick={onBack || undefined}
           className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
         >
           <ArrowLeft size={18} />

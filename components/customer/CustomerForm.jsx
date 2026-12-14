@@ -15,7 +15,7 @@ import {
 import Image from 'next/image';
 import { UserRound } from "lucide-react";
 
-export default function CustomerForm({ initialData, onSubmit }) {
+export default function CustomerForm({ initialData, onSubmit, onDraft }) {
   const [formData, setFormData] = useState({
     customerName: initialData?.customerName || '',
     phone: initialData?.phone || '',
@@ -218,14 +218,15 @@ export default function CustomerForm({ initialData, onSubmit }) {
 
 
   useEffect(() => {
-    checkBusinessHours();
+    let active = true;
+    queueMicrotask(() => { if (active) checkBusinessHours(); });
+    return () => { active = false; };
   }, []);
 
   const handleChange = (e) => {
-    setFormData(prev => ({
-      ...prev,
-      [e.target.name]: e.target.value,
-    }));
+    const next = { ...formData, [e.target.name]: e.target.value };
+    setFormData(next);
+    onDraft(next);
   };
 
   const handleSubmit = (e) => {
@@ -526,7 +527,7 @@ export default function CustomerForm({ initialData, onSubmit }) {
 
             <Button
               className="w-full rounded-xl bg-blue-600 py-3 shadow-lg shadow-blue-600/20 hover:bg-blue-700"
-              onClick={() => onSubmit(initialData)}
+              onClick={() => onSubmit(formData)}
             >
               متابعة
               <ArrowRight size={18} className="ml-2" />

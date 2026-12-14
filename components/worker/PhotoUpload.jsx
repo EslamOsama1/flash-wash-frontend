@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { photoSlots } from '@/lib/wash.mjs';
 import {
   Camera,
   X,
@@ -19,28 +20,42 @@ export default function PhotoUpload({
   action,
   onCancel,
   onSuccess,
+  onSubmitting,
 }) {
   const [photos, setPhotos] = useState([null, null]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleCapture = (index, e) => {
-    const file = e.target.files?.[0];
+  const [slots] = useState(photoSlots);
+  const sending = useRef(false);
+  useEffect(() => () => slots.dispose(), [slots]);
 
-    if (file) {
-      const newPhotos = [...photos];
-      newPhotos[index] = file;
-      setPhotos(newPhotos);
+  const update = (index, value) => {
+    setPhotos(current => current.map((photo, i) => i === index ? value : photo));
+  };
+
+  const handleCapture = async (index, e) => {
+    const file = e.target.files?.[0];
+    if (!file || sending.current) return;
+    e.target.value = '';
+    setError('');
+    update(index, null);
+    try {
+      const result = await slots.capture(index, file);
+      if (result) update(index, result);
+    } catch {
+      setError('تعذر تجهيز الصورة. يرجى التقاط صورة جديدة بصيغة مدعومة مثل JPEG.');
     }
   };
 
-  const handleRetake = (index) => {
-    const newPhotos = [...photos];
-    newPhotos[index] = null;
-    setPhotos(newPhotos);
+  const handleRetake = index => {
+    if (sending.current) return;
+    slots.clear(index);
+    update(index, null);
   };
 
   const handleSubmit = async () => {
+    if (sending.current) return;
     if (!photos[0] || !photos[1]) {
       setError('يرجى التقاط الصورتين أولاً');
       return;
@@ -58,13 +73,15 @@ export default function PhotoUpload({
     }
 
     setError('');
+    sending.current = true;
+    onSubmitting?.(true);
     setLoading(true);
 
     try {
       const formData = new FormData();
 
-      formData.append('photos', photos[0]);
-      formData.append('photos', photos[1]);
+      formData.append('photos', photos[0].file);
+      formData.append('photos', photos[1].file);
 
       const endpoint =
         action === 'start'
@@ -89,10 +106,13 @@ export default function PhotoUpload({
       }
 
       onSuccess(updatedOrder);
+      onSubmitting?.(false);
 
     } catch (err) {
       console.error('PHOTO UPLOAD ERROR:', err);
 
+      sending.current = false;
+      onSubmitting?.(false);
       setError(
         err.message || 'حدث خطأ أثناء رفع الصور'
       );
@@ -149,6 +169,7 @@ export default function PhotoUpload({
 
           <button
             type="button"
+            disabled={loading}
             onClick={onCancel}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition-colors hover:bg-white/20"
             aria-label="Cancel"
@@ -258,7 +279,7 @@ export default function PhotoUpload({
                     <div className="group relative h-52 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100" >
 
                       <img
-                        src={URL.createObjectURL(photos[index])}
+                        src={photos[index].url}
                         alt={`Photo ${index + 1}`}
                         className="h-full w-full object-cover"
                       />

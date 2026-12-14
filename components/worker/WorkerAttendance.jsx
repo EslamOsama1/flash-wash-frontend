@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 
-export default function WorkerAttendance({ onAttendanceChange }) {
-    const [attendance, setAttendance] = useState(null);
-    const [loading, setLoading] = useState(true);
+export default function WorkerAttendance({ onAttendanceChange, initialAttendance }) {
+    const [attendance, setAttendance] = useState(initialAttendance ?? null);
+    const [loading, setLoading] = useState(initialAttendance === undefined);
     const [actionLoading, setActionLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
@@ -154,9 +154,14 @@ export default function WorkerAttendance({ onAttendanceChange }) {
 
 
     useEffect(() => {
-        fetchAttendance();
-        fetchBusinessSettings();
-    }, []);
+        let active = true;
+        queueMicrotask(() => {
+            if (!active) return;
+            if (initialAttendance === undefined) fetchAttendance();
+            fetchBusinessSettings();
+        });
+        return () => { active = false; };
+    }, [initialAttendance]);
     // Check In
     const handleCheckIn = async () => {
         try {
@@ -194,8 +199,16 @@ export default function WorkerAttendance({ onAttendanceChange }) {
         }
     };
 
-    // Check Out
+    const checkoutDialog = useRef(null);
+    const checkingOut = useRef(false);
+
+    const dismissCheckout = () => {
+        if (!checkingOut.current) checkoutDialog.current?.close();
+    };
+
     const handleCheckOut = async () => {
+        if (!checkoutDialog.current?.open || checkingOut.current || actionLoading) return;
+        checkingOut.current = true;
         try {
             setActionLoading(true);
             setError('');
@@ -210,9 +223,9 @@ export default function WorkerAttendance({ onAttendanceChange }) {
                 location
             );
 
-            console.log('CHECK-OUT RESPONSE:', res);
-
-            setAttendance(res?.data?.attendance || null);
+            const updated = res?.data?.attendance;
+            if (!updated?.checkOut?.time) throw new Error('Failed to check out.');
+            setAttendance(updated);
 
             onAttendanceChange?.(false);
 
@@ -227,6 +240,8 @@ export default function WorkerAttendance({ onAttendanceChange }) {
                 'Failed to check out.'
             );
         } finally {
+            checkingOut.current = false;
+            checkoutDialog.current?.close();
             setActionLoading(false);
         }
     };
@@ -377,7 +392,8 @@ export default function WorkerAttendance({ onAttendanceChange }) {
                     checkedIn && !checkedOut && (
                         <button
                             type="button"
-                            onClick={handleCheckOut}
+                            aria-haspopup="dialog"
+                            onClick={() => checkoutDialog.current?.showModal()}
                             disabled={actionLoading}
                             className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
@@ -398,6 +414,49 @@ export default function WorkerAttendance({ onAttendanceChange }) {
                     )
                 }
             </div >
+
+            <dialog
+                ref={checkoutDialog}
+                dir="rtl"
+                lang="ar"
+                aria-labelledby="checkout-title"
+                aria-describedby="checkout-message"
+                aria-busy={actionLoading}
+                onCancel={event => {
+                    if (checkingOut.current) event.preventDefault();
+                }}
+                onClick={event => {
+                    if (event.target === event.currentTarget) dismissCheckout();
+                }}
+                className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-white p-0 text-right shadow-xl backdrop:bg-slate-900/50"
+            >
+                <div className="p-5 sm:p-6">
+                    <h3 id="checkout-title" className="text-xl font-bold text-slate-900">
+                        تأكيد تسجيل الانصراف
+                    </h3>
+                    <p id="checkout-message" className="mt-3 text-sm leading-7 text-slate-600">
+                        هل أنت متأكد من تسجيل الانصراف؟ لن تتمكن من تسجيل الحضور مرة أخرى اليوم بعد تأكيد الانصراف.
+                    </p>
+                    <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row-reverse">
+                        <button
+                            type="button"
+                            onClick={dismissCheckout}
+                            disabled={actionLoading}
+                            className="min-h-12 flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                        >
+                            إلغاء
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleCheckOut}
+                            disabled={actionLoading}
+                            className="min-h-12 flex-1 rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            تأكيد الانصراف
+                        </button>
+                    </div>
+                </div>
+            </dialog>
         </div >
     );
 }
