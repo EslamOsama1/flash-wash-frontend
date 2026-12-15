@@ -120,7 +120,7 @@ export default function OperationsOrdersPage() {
             {/* ================= HEADER ================= */}
 
             <header className="border-b border-slate-200 bg-white">
-                <div className="flex min-h-20 flex-col justify-center gap-4 px-6 py-4 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+                <div className="flex min-h-20 flex-col justify-center gap-4 px-3 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
 
                     <div>
                         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
@@ -155,13 +155,13 @@ export default function OperationsOrdersPage() {
 
             {/* ================= CONTENT ================= */}
 
-            <main className="px-6 py-8 lg:px-8">
+            <main className="px-3 py-4 sm:px-6 sm:py-8 lg:px-8">
 
                 {/* ================= FILTERS ================= */}
 
                 <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
 
-                    <div className="flex flex-col gap-4 lg:flex-row">
+                    <div className="flex flex-col gap-3 xl:flex-row">
 
                         {/* Search */}
 
@@ -235,7 +235,7 @@ export default function OperationsOrdersPage() {
                                         e.target.value
                                     )
                                 }
-                                className="rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-4 text-sm font-medium text-slate-700 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100"
+                                className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-4 text-sm font-medium text-slate-700 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100"
                             />
 
                         </div>
@@ -248,7 +248,7 @@ export default function OperationsOrdersPage() {
 
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
-                    <div className="overflow-x-auto">
+                    <div className="operations-table operations-history overflow-x-auto">
 
                         <table className="w-full min-w-[1000px] text-left">
 
@@ -330,12 +330,12 @@ export default function OperationsOrdersPage() {
 
                                         <tr
                                             key={order._id}
-                                            className="transition hover:bg-slate-50"
+                                            className="bg-white transition hover:bg-slate-50"
                                         >
 
                                             {/* Date */}
 
-                                            <td className="px-5 py-4 text-sm text-slate-600">
+                                            <td data-label="Date" className="px-5 py-4 text-sm text-slate-600">
                                                 {order.createdAt
                                                     ? new Date(
                                                         order.createdAt
@@ -347,7 +347,7 @@ export default function OperationsOrdersPage() {
 
                                             {/* Customer */}
 
-                                            <td className="px-5 py-4">
+                                            <td data-label="Customer" className="px-5 py-4">
 
                                                 <div>
 
@@ -367,20 +367,20 @@ export default function OperationsOrdersPage() {
 
                                             {/* Car */}
 
-                                            <td className="px-5 py-4 text-sm text-slate-600">
+                                            <td data-label="Car" className="px-5 py-4 text-sm text-slate-600">
                                                 {order.car || '—'}
                                             </td>
 
                                             {/* Plate */}
 
-                                            <td className="px-5 py-4 text-sm font-medium text-slate-700">
+                                            <td data-label="Plate" className="px-5 py-4 text-sm font-medium text-slate-700">
                                                 {order.plateNumber ||
                                                     '—'}
                                             </td>
 
                                             {/* Package */}
 
-                                            <td className="px-5 py-4">
+                                            <td data-label="Package" className="px-5 py-4">
 
                                                 <span className="text-sm font-semibold text-slate-700">
                                                     {order.package?.name ||
@@ -391,7 +391,7 @@ export default function OperationsOrdersPage() {
 
                                             {/* Add-ons */}
 
-                                            <td className="px-5 py-4">
+                                            <td data-label="Add-ons" className="px-5 py-4">
 
                                                 {order.addOnSnapshots
                                                     ?.length ? (
@@ -435,7 +435,7 @@ export default function OperationsOrdersPage() {
 
                                             {/* Total */}
 
-                                            <td className="px-5 py-4">
+                                            <td data-label="Total" className="px-5 py-4">
 
                                                 <span className="font-bold text-slate-900">
                                                     {order.totalPrice ??
@@ -450,7 +450,7 @@ export default function OperationsOrdersPage() {
 
                                             {/* Payment */}
 
-                                            <td className="px-5 py-4">
+                                            <td data-label="Payment" className="px-5 py-4">
 
                                                 <div className="text-sm font-medium text-slate-700">
                                                     {order.paymentMethod ||
@@ -466,7 +466,7 @@ export default function OperationsOrdersPage() {
 
                                             {/* Worker */}
 
-                                            <td className="px-5 py-4">
+                                            <td data-label="Worker" className="px-5 py-4">
 
                                                 {order.worker ? (
 
@@ -498,7 +498,7 @@ export default function OperationsOrdersPage() {
 
                                             {/* Status */}
 
-                                            <td className="px-5 py-4">
+                                            <td data-label="Status" className="px-5 py-4">
 
                                                 <span
                                                     className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${getStatusStyle(

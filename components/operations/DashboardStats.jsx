@@ -69,7 +69,7 @@ export default function DashboardStats({ stats = {} }) {
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6" >
+    <div className="grid grid-cols-1 gap-3 min-[350px]:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-6" >
       {
         cards.map((card) => {
           const Icon = card.icon;
@@ -80,7 +80,7 @@ export default function DashboardStats({ stats = {} }) {
               className={`
               group relative overflow-hidden rounded-2xl border
               ${card.border} ${card.bg}
-              p-5
+              p-3 sm:p-5
               transition-all duration-300
               hover:-translate-y-1
               hover:shadow-lg
@@ -98,11 +98,11 @@ export default function DashboardStats({ stats = {} }) {
               `}
               />
 
-              <div className="relative flex flex-col">
+              <div className="relative flex h-full flex-col">
                 {/* Icon */}
                 <div
                   className={`
-                  mb-4 flex h-11 w-11 items-center justify-center
+                  mb-2 flex size-9 sm:mb-4 sm:size-11 items-center justify-center
                   rounded-xl ${card.iconBg}
                 `}
                 >
@@ -114,15 +114,15 @@ export default function DashboardStats({ stats = {} }) {
                 </div>
 
                 {/* Label */}
-                <p className="text-sm font-medium text-slate-500" >
+                <p className="text-sm font-medium text-slate-600" >
                   {card.label}
                 </p >
 
                 {/* Value */}
-                < div className="mt-1 flex items-end justify-between" >
+                < div className="mt-auto pt-1 flex items-end justify-between" >
                   <span
                     className={`
-                    text-3xl font-extrabold tracking-tight
+                    text-2xl sm:text-3xl font-extrabold tracking-tight
                     ${card.color}
                   `}
                   >

@@ -128,7 +128,7 @@ export default function OperationsDashboard() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="operations-dashboard space-y-4 p-3 wrap-anywhere sm:space-y-6 sm:p-5 lg:space-y-8 lg:p-0">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 rounded-xl shadow-sm border border-gray-100 gap-4">
         <div className="text-sm text-gray-500">
           آخر تحديث:{' '}
@@ -147,7 +147,7 @@ export default function OperationsDashboard() {
           variant="outline"
           onClick={handleRefresh}
           isLoading={refreshing}
-          className="flex items-center gap-2"
+          className="flex min-h-11 w-full items-center justify-center gap-2 sm:w-auto"
         >
           <RefreshCw
             size={16}
@@ -168,7 +168,7 @@ export default function OperationsDashboard() {
         />
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-8">
         <OrdersTable
           title="في الانتظار"
           orders={data.waitingOrders}

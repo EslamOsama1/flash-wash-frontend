@@ -9,7 +9,7 @@ import {
     LogOut,
 } from 'lucide-react';
 
-export default function OperationsSidebar() {
+export default function OperationsSidebar({ mobile = false }) {
     const pathname = usePathname();
     const router = useRouter();
 
@@ -32,7 +32,7 @@ export default function OperationsSidebar() {
         },
     ];
 
-    if (pathname === '/operations/whatsapp') return (
+    if (!mobile && pathname === '/operations/whatsapp') return (
         <aside className="fixed inset-x-0 top-0 flex h-16 items-center gap-2 border-b border-slate-200 bg-white px-4 md:static md:h-auto md:w-56 md:flex-col md:items-stretch md:py-6">
             {menuItems.map(({ href, label }) => <Link key={href} href={href}
                 className={`rounded-xl p-2 text-sm font-semibold ${href === pathname ? 'bg-blue-50 text-blue-700' : 'text-slate-600'}`}>
@@ -42,7 +42,7 @@ export default function OperationsSidebar() {
     );
 
     return (
-        <aside className="flex min-h-screen w-64 flex-col border-r border-slate-200 bg-white">
+        <aside className="flex min-h-full w-full lg:w-64 flex-col border-r border-slate-200 bg-white">
 
             {/* Logo */}
             <div className="border-b border-slate-200 px-6 py-6">
@@ -69,6 +69,7 @@ export default function OperationsSidebar() {
                     return (
                         <Link
                             key={item.href}
+                            aria-current={isActive ? 'page' : undefined}
                             href={item.href}
                             className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${isActive
                                 ? 'bg-blue-50 text-blue-700'

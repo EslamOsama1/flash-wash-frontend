@@ -215,7 +215,7 @@ export default function Inbox({ tokenKey }) {
         const data = await request(tokenKey, '?page=' + page + '&q=' + encodeURIComponent(query), signal);
         if (!signal.aborted) setRows(data);
     }, [tokenKey, page, query, id]);
-    return <div dir="rtl" lang="ar" className={`text-slate-900 md:p-3 xl:p-5 [font-family:Tahoma,Arial,sans-serif] ${tokenKey === 'adminToken' ? 'h-[calc(100dvh-4rem)] lg:h-dvh' : 'mt-16 h-[calc(100dvh-4rem)] md:mt-0 md:h-dvh'}`}>
+    return <div dir="rtl" lang="ar" className={`text-slate-900 md:p-3 xl:p-5 [font-family:Tahoma,Arial,sans-serif] ${tokenKey === 'adminToken' ? 'h-[calc(100dvh-4rem)] lg:h-dvh' : 'h-full'}`}>
         <div className="flex h-full overflow-hidden border-slate-200 bg-white md:rounded-2xl md:border md:shadow-sm">
             <aside className={`${id ? 'hidden' : 'flex'} w-full shrink-0 flex-col border-slate-200 md:w-64 md:border-e md:flex lg:w-72 xl:w-84 2xl:w-96`}>
                 <h1 className="flex min-h-18 items-center gap-3 px-5 text-xl font-bold">

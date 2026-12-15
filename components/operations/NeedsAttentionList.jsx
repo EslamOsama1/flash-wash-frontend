@@ -6,13 +6,13 @@ export default function NeedsAttentionList({ orders, onConfirm, onCancel }) {
   const [selectedImage, setSelectedImage] = useState(null);
 
   return (
-    <div className="bg-red-50 border border-red-200 rounded-2xl p-6" >
+    <div className="bg-red-50 border border-red-200 rounded-2xl p-3 sm:p-6" >
       <div className="flex items-center gap-2 mb-6 text-red-700" >
         <AlertCircle size={24} />
         <h2 className="text-xl font-bold" > طلبات تحتاج للتدخل({orders.length})</h2 >
       </div >
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6" >
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-6" >
         {
           orders.map(order => {
             console.log('NEEDS ATTENTION ORDER:', order);
@@ -20,7 +20,7 @@ export default function NeedsAttentionList({ orders, onConfirm, onCancel }) {
             const id = order.id || order._id;
             return (
               <div key={id} className="bg-white rounded-xl shadow-sm border border-red-100 p-4 flex flex-col gap-4" >
-                <div className="flex justify-between items-start" >
+                <div className="flex flex-wrap justify-between items-start gap-2" >
                   <div>
                     <h3 className="font-bold text-gray-900">{order.customerName} - {order.car}</h3>
                     <p className="text-sm text-gray-500 mt-1" > {order.phone} | لوحة: {order.plateNumber}</p >
@@ -59,10 +59,10 @@ export default function NeedsAttentionList({ orders, onConfirm, onCancel }) {
                   )
                 }
 
-                <div className="flex gap-3 mt-auto pt-2" >
+                <div className="grid gap-2 min-[390px]:grid-cols-2 mt-auto pt-2" >
                   <Button
                     variant="success"
-                    className="flex-1"
+                    className="min-h-11"
                     onClick={() => {
                       if (confirm('هل أنت متأكد من تأكيد الدفع لهذا الطلب؟')) {
                         onConfirm(id);
@@ -73,7 +73,7 @@ export default function NeedsAttentionList({ orders, onConfirm, onCancel }) {
                   </Button>
                   <Button
                     variant="danger"
-                    className="flex-1"
+                    className="min-h-11"
                     onClick={() => {
                       if (confirm('هل أنت متأكد من إلغاء هذا الطلب نهائياً؟')) {
                         onCancel(id);
@@ -94,13 +94,13 @@ export default function NeedsAttentionList({ orders, onConfirm, onCancel }) {
           onClick={() => setSelectedImage(null)}
         >
           <div
-            className="relative flex max-h-[90vh] w-full max-w-4xl items-center justify-center overflow-auto rounded-xl bg-black p-2"
+            className="relative flex max-h-[90dvh] w-full max-w-4xl items-center justify-center overflow-auto rounded-xl bg-black p-2"
             onClick={(e) => e.stopPropagation()}
           >
             <img
               src={selectedImage}
               alt="Payment Receipt"
-              className="block h-auto w-auto max-h-[85vh] max-w-full rounded-lg object-contain"
+              className="block h-auto w-auto max-h-[85dvh] max-w-full rounded-lg object-contain"
             />
 
             <button

@@ -43,7 +43,7 @@ export default function OrdersTable({
       </div >
 
       {/* Table */}
-      < div className="flex-1 overflow-hidden" >
+      < div className="operations-table flex-1" >
         <table className="w-full table-fixed text-right text-sm" >
           <thead className="border-b border-slate-100 bg-slate-50/70" >
             <tr>
@@ -131,11 +131,11 @@ export default function OrdersTable({
                     className={`
                     transition-colors
                     hover:bg-slate-50/70
-                    ${isLate ? 'bg-red-50/50' : ''}
+                    ${isLate ? 'bg-red-50/50' : 'bg-white'}
                   `}
                   >
                     {/* Car */}
-                    <td className="px-6 py-5">
+                    <td data-label="السيارة" className="px-6 py-5">
                       <div className="flex items-center gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
                           <CarFront size={19} />
@@ -154,14 +154,14 @@ export default function OrdersTable({
                     </td >
 
                     {/* Package */}
-                    < td className="px-6 py-5" >
+                    <td data-label="الباقة" className="px-6 py-5" >
                       <span className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700" >
                         {packageName}
                       </span >
                     </td >
 
                     {/* Worker */}
-                    < td className="px-6 py-5" >
+                    <td data-label="العامل" className="px-6 py-5" >
                       {
                         order.worker ? (
                           <div>
@@ -183,7 +183,7 @@ export default function OrdersTable({
                     {/* Price */}
                     {
                       type !== 'washing' && (
-                        <td className="px-6 py-5" >
+                        <td data-label="المبلغ" className="px-6 py-5" >
                           <span className="font-bold text-slate-900" >
                             {total}
                           </span >
@@ -196,7 +196,7 @@ export default function OrdersTable({
                     }
 
                     {/* Time */}
-                    <td
+                    <td data-label={type === 'washing' ? 'وقت البدء' : 'منذ'}
                       className="px-6 py-5 text-slate-500"
                       dir="ltr"
                     >
@@ -213,7 +213,7 @@ export default function OrdersTable({
                     {/* Washing status */}
                     {
                       type === 'washing' && (
-                        <td className="px-6 py-5" >
+                        <td data-label="الحالة" className="px-6 py-5" >
                           {
                             isLate ? (
                               <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700" >
@@ -233,11 +233,11 @@ export default function OrdersTable({
                     {/* Pending action */}
                     {
                       type === 'pending' && (
-                        <td className="px-6 py-5" >
+                        <td data-label="إجراء" className="px-6 py-5" >
                           <button
                             type="button"
                             onClick={() => onRemove?.(id)}
-                            className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-100"
+                            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-100"
                           >
                             <Trash2 size={15} />
                             إزالة

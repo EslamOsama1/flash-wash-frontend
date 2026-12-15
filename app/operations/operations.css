@@ -1,0 +1,71 @@
+html:has(.operations-drawer[open]) {
+  overflow: hidden;
+}
+
+.operations-table {
+  container: orders / inline-size;
+  overflow-wrap: anywhere;
+}
+
+@container orders (width < 62.5rem) {
+  .operations-table table {
+    display: block;
+    min-width: 0;
+  }
+
+  .operations-table thead {
+    display: none;
+  }
+
+  .operations-table tbody {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    background: #f8fafc;
+  }
+
+  .operations-table tr {
+    display: block;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    padding: 0.5rem 0.875rem;
+  }
+
+  .operations-table td {
+    display: block;
+    padding: 0.5rem 0;
+  }
+
+  .operations-table td[data-label] {
+    display: grid;
+    grid-template-columns: 30% minmax(0, 1fr);
+    gap: 0.5rem;
+    align-items: center;
+    direction: rtl;
+    text-align: right;
+  }
+
+  .operations-history td[data-label] {
+    direction: ltr;
+    text-align: left;
+  }
+
+  .operations-table td[data-label]::before {
+    content: attr(data-label);
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #475569;
+  }
+
+  .operations-table td[data-label] > * {
+    grid-column: 2;
+  }
+}
+
+@media (width < 40rem) {
+  .operations-dashboard button {
+    min-height: 2.75rem;
+  }
+}
