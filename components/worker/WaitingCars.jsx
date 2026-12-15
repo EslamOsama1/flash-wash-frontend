@@ -59,11 +59,7 @@ export default function WaitingCars({ cars, onStart, onSubmitting }) {
 
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-sm font-medium text-blue-600">
-            Worker Dashboard
-          </p>
-
-          <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900">
             Waiting Cars
           </h2>
 

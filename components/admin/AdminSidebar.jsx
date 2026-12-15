@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 
 import {
     LayoutDashboard,
+    MessageCircle,
     ClipboardList,
     AlertTriangle,
     Users,
@@ -26,6 +27,7 @@ import {
 const menuItems = [
     { label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
     { label: 'Orders', href: '/admin/orders', icon: ClipboardList },
+    { label: 'WhatsApp', href: '/admin/whatsapp', icon: MessageCircle },
     { label: 'Needs Attention', href: '/admin/needs-attention', icon: AlertTriangle },
     { label: 'Workers', href: '/admin/workers', icon: Users },
     { label: 'Helpers', href: '/admin/helpers', icon: UserRound },

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
     LayoutDashboard,
+    MessageCircle,
     ClipboardList,
     LogOut,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ export default function OperationsSidebar() {
     };
 
     const menuItems = [
+        { label: 'WhatsApp', href: '/operations/whatsapp', icon: MessageCircle },
         {
             label: 'Dashboard',
             href: '/operations',
@@ -29,6 +31,15 @@ export default function OperationsSidebar() {
             icon: ClipboardList,
         },
     ];
+
+    if (pathname === '/operations/whatsapp') return (
+        <aside className="fixed inset-x-0 top-0 flex h-16 items-center gap-2 border-b border-slate-200 bg-white px-4 md:static md:h-auto md:w-56 md:flex-col md:items-stretch md:py-6">
+            {menuItems.map(({ href, label }) => <Link key={href} href={href}
+                className={`rounded-xl p-2 text-sm font-semibold ${href === pathname ? 'bg-blue-50 text-blue-700' : 'text-slate-600'}`}>
+                {label}
+            </Link>)}
+        </aside>
+    );
 
     return (
         <aside className="flex min-h-screen w-64 flex-col border-r border-slate-200 bg-white">

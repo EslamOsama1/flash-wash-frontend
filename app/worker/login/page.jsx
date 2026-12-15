@@ -44,6 +44,9 @@ export default function WorkerLoginPage() {
                     'worker',
                     JSON.stringify(worker)
                 );
+            } else {
+                // Never show a previous worker's name for a new session.
+                localStorage.removeItem('worker');
             }
 
             // Save token in cookie for middleware
