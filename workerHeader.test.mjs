@@ -36,7 +36,7 @@ function header(worker, token = 'session') {
 
 test('login to dashboard displays one personalized greeting next to logout', () => {
     const render = header(JSON.stringify({ name: '  أحمد علي  ' }));
-    assert.doesNotMatch(render('/worker/login'), /أحمد/);
+    assert.doesNotMatch(render('/worker/login'), /<header|Logout|أحمد/);
     const html = render();
     assert.equal(html.match(/أهلاً/g)?.length, 1);
     assert.match(html, /dir="rtl".*أهلاً، <bdi>أحمد علي<\/bdi>.*Logout.*<\/header>/);

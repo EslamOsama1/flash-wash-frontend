@@ -42,22 +42,13 @@ export function middleware(request) {
         pathname.startsWith('/worker') &&
         pathname !== '/worker/login'
     ) {
-        if (!workerToken && !adminToken) {
+        if (!workerToken) {
             return NextResponse.redirect(
                 new URL('/worker/login', request.url)
             );
         }
     }
-    // If worker is already logged in
-    if (
-        pathname === '/worker/login' &&
-        workerToken
-    ) {
-        return NextResponse.redirect(
-            new URL('/worker', request.url)
-        );
-    }
-
+    // Login must remain reachable with a stale or partial session.
     return NextResponse.next();
 }
 

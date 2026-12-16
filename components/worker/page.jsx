@@ -18,17 +18,10 @@ export default function WorkerPage() {
 
             const res = await api.get('/Orders/waiting');
 
-            console.log('========== WORKER DEBUG ==========');
-            console.log('FULL RESPONSE:', res);
-            console.log('res.data:', res?.data);
-            console.log('washOrders:', res?.data?.washOrders);
-            console.log('==================================');
-
             const orders = res?.data?.washOrders || [];
 
             setWaitingCars(orders);
         } catch (err) {
-            console.error('Failed to fetch waiting orders:', err);
             setError(err.message || 'Failed to load waiting cars');
         } finally {
             setLoading(false);
@@ -36,7 +29,9 @@ export default function WorkerPage() {
     }, []);
 
     useEffect(() => {
-        fetchWaitingOrders();
+        let active = true;
+        queueMicrotask(() => { if (active) fetchWaitingOrders(); });
+        return () => { active = false; };
     }, [fetchWaitingOrders]);
 
     const handleStart = (updatedOrder) => {

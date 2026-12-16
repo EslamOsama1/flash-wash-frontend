@@ -243,11 +243,11 @@ for (const action of ['start', 'finish']) {
   });
 }
 
-function attendanceDialog(t) {
-  const initialAttendance = { checkIn: { time: 1000 } };
+function attendanceDialog(t, initialAttendance = { checkIn: { time: 1000 } }) {
   const onAttendanceChange = t.mock.fn();
   const ctx = mount(t, 'WorkerAttendance', { initialAttendance, onAttendanceChange });
-  const location = t.mock.fn(resolve => resolve({ coords: { latitude: 1, longitude: 2 } }));
+  ctx.api.get = t.mock.fn(async () => ({ data: { washOrder: null } }));
+  const location = t.mock.fn(resolve => resolve({ coords: { latitude: 1, longitude: 2, accuracy: 10 } }));
   Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: location } });
   t.after(() => { delete navigator.geolocation; });
   const dialog = () => findElement(ctx.render(), el => el.type === 'dialog').props;
@@ -257,6 +257,16 @@ function attendanceDialog(t) {
     el => el.type === 'button' && el.props.children === label)?.props;
   return { ...ctx, dialog, button, native, location, onAttendanceChange };
 }
+
+test('check-in sends no coordinates and never requests GPS', async t => {
+  const ctx = attendanceDialog(t, null);
+  ctx.api.get = async () => ({ data: { settings: { openingTime: '00:00', closingTime: '00:00' } } });
+  ctx.api.post = t.mock.fn(async () => ({ data: { attendance: { checkIn: { time: 1000 } } } }));
+  await flush();
+  await ctx.button('Check In').onClick();
+  assert.equal(ctx.location.mock.callCount(), 0);
+  assert.deepEqual(ctx.api.post.mock.calls[0].arguments, ['/attendance/check-in', {}]);
+});
 
 test('opening and dismissing RTL checkout leaves attendance and location untouched', async t => {
   const ctx = attendanceDialog(t);
@@ -275,6 +285,22 @@ test('opening and dismissing RTL checkout leaves attendance and location untouch
   assert.equal(ctx.onAttendanceChange.mock.callCount(), 0);
 });
 
+for (const washOrder of [{ status: 'washing' }, undefined]) {
+  test('checkout blocks before requesting location: ' + JSON.stringify(washOrder), async t => {
+    const ctx = attendanceDialog(t);
+    ctx.api.get = async () => ({ data: { washOrder } });
+    ctx.api.post = t.mock.fn();
+    ctx.button('Check Out').onClick();
+    await ctx.button('تأكيد الانصراف').onClick();
+    assert.equal(ctx.location.mock.callCount(), 0);
+    assert.equal(ctx.api.post.mock.callCount(), 0);
+    assert.equal(ctx.button('Check Out').disabled, false);
+    if (washOrder) {
+      assert.ok(findElement(ctx.render(), el => el.props?.children === 'يجب إنهاء عمليات الغسيل الجارية أولاً'));
+    }
+  });
+}
+
 test('confirmation locks the dialog and sends just one checkout until success', async t => {
   const ctx = attendanceDialog(t);
   const pending = Promise.withResolvers();
@@ -283,12 +309,17 @@ test('confirmation locks the dialog and sends just one checkout until success', 
   const confirm = ctx.button('تأكيد الانصراف').onClick;
   const first = confirm();
   await confirm();
+  await flush();
+  const checks = ctx.api.get.mock.calls.filter(call => call.arguments[0] === '/Orders/my-active-wash');
+  assert.equal(checks.length, 1);
+  assert.equal(checks[0].arguments[1].cache, 'no-store');
   assert.equal(ctx.button('تأكيد الانصراف').disabled, true);
   const preventDefault = t.mock.fn();
   ctx.dialog().onCancel({ preventDefault });
   assert.equal(preventDefault.mock.callCount(), 1);
   assert.equal(ctx.api.post.mock.callCount(), 1);
-  assert.deepEqual(ctx.api.post.mock.calls[0].arguments, ['/attendance/check-out', { latitude: 1, longitude: 2 }]);
+  assert.equal(ctx.location.mock.callCount(), 0);
+  assert.deepEqual(ctx.api.post.mock.calls[0].arguments, ['/attendance/check-out', {}]);
   assert.equal(ctx.onAttendanceChange.mock.callCount(), 0);
   pending.resolve({ data: { attendance: { checkIn: { time: 1000 }, checkOut: { time: 2000 } } } });
   await first;
@@ -299,11 +330,11 @@ test('confirmation locks the dialog and sends just one checkout until success', 
 
 test('failed checkout shows existing feedback and keeps worker checked in for retry', async t => {
   const ctx = attendanceDialog(t);
-  ctx.api.post = async () => { throw new Error('Location rejected'); };
+  ctx.api.post = async () => { throw new Error('Checkout rejected'); };
   ctx.button('Check Out').onClick();
   await ctx.button('تأكيد الانصراف').onClick();
   assert.equal(ctx.native.open, false);
-  assert.ok(findElement(ctx.render(), el => el.props?.children === 'Location rejected'));
+  assert.ok(findElement(ctx.render(), el => el.props?.children === 'Checkout rejected'));
   assert.equal(ctx.button('Check Out').disabled, false);
   assert.equal(ctx.onAttendanceChange.mock.callCount(), 0);
 });

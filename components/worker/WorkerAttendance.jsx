@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+// import { getAttendanceLocation } from '@/lib/attendanceLocation.mjs';
 
 export default function WorkerAttendance({ onAttendanceChange, initialAttendance }) {
     const [attendance, setAttendance] = useState(initialAttendance ?? null);
@@ -14,44 +15,7 @@ export default function WorkerAttendance({ onAttendanceChange, initialAttendance
     const [isDayOff, setIsDayOff] = useState(false);
     const [dayOffName, setDayOffName] = useState('');
 
-    // Get current location
-    const getLocation = () => {
-        return new Promise((resolve, reject) => {
-            if (!navigator.geolocation) {
-                reject(
-                    new Error('Geolocation is not supported by this browser.')
-                );
-                return;
-            }
-
-            navigator.geolocation.getCurrentPosition(
-                (position) => {
-                    resolve({
-                        latitude: position.coords.latitude,
-                        longitude: position.coords.longitude,
-                    });
-                },
-                (error) => {
-                    if (error.code === 1) {
-                        reject(
-                            new Error(
-                                'Please allow location access to record attendance.'
-                            )
-                        );
-                    } else {
-                        reject(
-                            new Error('Unable to get your location.')
-                        );
-                    }
-                },
-                {
-                    enableHighAccuracy: true,
-                    timeout: 10000,
-                    maximumAge: 0,
-                }
-            );
-        });
-    };
+    // const getLocation = () => getAttendanceLocation(businessSettings?.attendanceRadius);
 
     const isBusinessOpen = (openingTime, closingTime) => {
         const now = new Date();
@@ -118,7 +82,6 @@ export default function WorkerAttendance({ onAttendanceChange, initialAttendance
 
             setAttendance(res?.data?.attendance || null);
         } catch (err) {
-            console.error('ATTENDANCE FETCH ERROR:', err);
 
             setError(
                 err?.message ||
@@ -142,16 +105,12 @@ export default function WorkerAttendance({ onAttendanceChange, initialAttendance
             if (settings) {
                 checkIfTodayIsDayOff(settings.weeklyDaysOff || []);
             }
-        } catch (err) {
-            console.error(
-                'BUSINESS SETTINGS FETCH ERROR:',
-                err
-            );
+        } catch {
+            // Keep the current state on a temporary network failure.
         } finally {
             setBusinessHoursLoading(false);
         }
     };
-
 
     useEffect(() => {
         let active = true;
@@ -169,16 +128,12 @@ export default function WorkerAttendance({ onAttendanceChange, initialAttendance
             setError('');
             setSuccess('');
 
-            const location = await getLocation();
-
-            console.log('CHECK-IN LOCATION:', location);
+            // const location = await getLocation();
 
             const res = await api.post(
                 '/attendance/check-in',
-                location
+                {} // Restore: location
             );
-
-            console.log('CHECK-IN RESPONSE:', res);
 
             setAttendance(res?.data?.attendance || null);
 
@@ -188,7 +143,6 @@ export default function WorkerAttendance({ onAttendanceChange, initialAttendance
                 'Check-in recorded successfully.'
             );
         } catch (err) {
-            console.error('CHECK-IN ERROR:', err);
 
             setError(
                 err?.message ||
@@ -214,13 +168,20 @@ export default function WorkerAttendance({ onAttendanceChange, initialAttendance
             setError('');
             setSuccess('');
 
-            const location = await getLocation();
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 10000);
+            const result = await api.get('/Orders/my-active-wash', {
+                cache: 'no-store', signal: controller.signal,
+            }).catch(() => null).finally(() => clearTimeout(timer));
+            const wash = result?.data?.washOrder;
+            if (wash?.status === 'washing') throw new Error('يجب إنهاء عمليات الغسيل الجارية أولاً');
+            if (wash !== null) throw new Error('Unable to verify active washes. Please try again.');
 
-            console.log('CHECK-OUT LOCATION:', location);
+            // const location = await getLocation();
 
             const res = await api.post(
                 '/attendance/check-out',
-                location
+                {} // Restore: location
             );
 
             const updated = res?.data?.attendance;
@@ -233,7 +194,6 @@ export default function WorkerAttendance({ onAttendanceChange, initialAttendance
                 'Check-out recorded successfully.'
             );
         } catch (err) {
-            console.error('CHECK-OUT ERROR:', err);
 
             setError(
                 err?.message ||
@@ -309,7 +269,7 @@ export default function WorkerAttendance({ onAttendanceChange, initialAttendance
                 </h2 >
 
                 <p className="mt-1 text-sm text-slate-500" >
-                    Record your attendance using your current location.
+                    Record your check-in and check-out times.
                 </p >
             </div >
 

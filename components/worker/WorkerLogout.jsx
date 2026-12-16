@@ -1,6 +1,8 @@
 'use client';
 
-import { useRef } from 'react';
+import { clearWorkerSession } from '@/lib/workerSession.mjs';
+import { api } from '@/lib/api';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 export default function WorkerLogout() {
@@ -8,17 +10,65 @@ export default function WorkerLogout() {
 
     const dialog = useRef(null);
 
-    const handleLogout = () => {
-        if (!dialog.current?.open) return;
-        dialog.current.close();
+    const pending = useRef(null);
+    const verifiedWorker = useRef(null);
+    const [checking, setChecking] = useState(false);
+    const [error, setError] = useState('');
 
-        localStorage.removeItem('workerToken');
-        localStorage.removeItem('worker');
+    useEffect(() => () => pending.current?.abort(), []);
 
-        document.cookie =
-            'workerToken=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    const verifyLogout = async (confirming) => {
+        if (pending.current || dialog.current?.open !== confirming) return;
+        const controller = new AbortController();
+        pending.current = controller;
+        const timer = setTimeout(() => controller.abort(), 15000);
+        setChecking(true);
+        setError('');
+        try {
+            const worker = localStorage.getItem('workerToken');
+            const options = { cache: 'no-store', signal: controller.signal };
+            const [attendanceResult, washResult] = await Promise.allSettled([
+                api.get('/attendance/me', options),
+                api.get('/Orders/my-active-wash', options),
+            ]);
+            if (!dialog.current || (confirming && !dialog.current.open)) return;
+            const attendance = attendanceResult.value?.data?.attendance;
+            const wash = washResult.value?.data?.washOrder;
+            if (!worker || worker !== localStorage.getItem('workerToken') ||
+                (confirming && worker !== verifiedWorker.current)) {
+                throw new Error('Unverified worker state');
+            }
 
-        router.push('/worker/login');
+            // A confirmed wash blocks logout even if attendance is unavailable.
+            if (wash?.status === 'washing') {
+                dialog.current.close();
+                setError('يجب إنهاء عمليات الغسيل الجارية أولاً');
+            } else if (wash !== null) {
+                dialog.current.close();
+                setError('تعذر التحقق من عمليات الغسيل. حاول مرة أخرى.');
+            } else if (controller.signal.aborted || (attendance !== null && !attendance?.checkIn?.time)) {
+                throw new Error('Unverified attendance');
+            } else if (attendance && !attendance.checkOut?.time) {
+                dialog.current.close();
+                setError('يجب تسجيل الانصراف أولاً');
+            } else if (!confirming) {
+                verifiedWorker.current = worker;
+                dialog.current.showModal();
+            } else {
+                dialog.current.close();
+                clearWorkerSession();
+                router.replace('/worker/login');
+            }
+        } catch {
+            if (!dialog.current || (confirming && !dialog.current.open)) return;
+            dialog.current.close();
+            setError('تعذر التحقق من حالة العمل. اضغط على تسجيل الخروج للمحاولة مرة أخرى.');
+        } finally {
+            clearTimeout(timer);
+            controller.abort();
+            pending.current = null;
+            setChecking(false);
+        }
     };
 
     return (
@@ -26,11 +76,19 @@ export default function WorkerLogout() {
             <button
                 type="button"
                 aria-haspopup="dialog"
-                onClick={() => dialog.current?.showModal()}
+                disabled={checking}
+                onClick={() => verifyLogout(false)}
                 className="rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-600"
             >
-                Logout
+                {checking ? 'جارٍ التحقق…' : 'Logout'}
             </button>
+            {error && (
+                <div role="alert" lang="ar" dir="rtl"
+                    className="absolute inset-x-3 top-full mx-auto flex max-w-md items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 shadow">
+                    {error}
+                    <button type="button" aria-label="إغلاق" className="px-2 text-xl" onClick={() => setError('')}>×</button>
+                </div>
+            )}
 
             <dialog
                 ref={dialog}
@@ -60,10 +118,11 @@ export default function WorkerLogout() {
                         </button>
                         <button
                             type="button"
-                            onClick={handleLogout}
+                            disabled={checking}
+                            onClick={() => verifyLogout(true)}
                             className="min-h-12 flex-1 rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-red-700"
                         >
-                            تسجيل الخروج
+                            {checking ? 'جارٍ التحقق…' : 'تسجيل الخروج'}
                         </button>
                     </div>
                 </div>

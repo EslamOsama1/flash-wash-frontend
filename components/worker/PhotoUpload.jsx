@@ -63,9 +63,6 @@ export default function PhotoUpload({
 
     const orderId = order?._id || order?.id;
 
-    console.log('PHOTO UPLOAD ORDER:', order);
-    console.log('PHOTO UPLOAD ORDER ID:', orderId);
-
     if (!orderId) {
       setError('Order ID غير موجود');
       setLoading(false);
@@ -88,16 +85,9 @@ export default function PhotoUpload({
           ? `/Orders/${orderId}/start`
           : `/Orders/${orderId}/finish`;
 
-      console.log('PHOTO ENDPOINT:', endpoint);
-
       const res = await api.post(endpoint, formData);
 
-      console.log('PHOTO UPLOAD RESPONSE:', res);
-
       const updatedOrder = res?.data?.washOrder;
-
-      console.log('START RESPONSE:', res);
-      console.log('WASH ORDER:', updatedOrder);
 
       if (!updatedOrder?._id) {
         throw new Error(
@@ -109,7 +99,6 @@ export default function PhotoUpload({
       onSubmitting?.(false);
 
     } catch (err) {
-      console.error('PHOTO UPLOAD ERROR:', err);
 
       sending.current = false;
       onSubmitting?.(false);

@@ -5,8 +5,16 @@ import { usePathname } from 'next/navigation';
 import WorkerLogout from '@/components/worker/WorkerLogout';
 
 function subscribeToWorker(onChange) {
-  window.addEventListener('storage', onChange);
-  return () => window.removeEventListener('storage', onChange);
+  function onStorage(event) {
+    // Discard order and attendance state when another tab switches accounts.
+    if (event.key === 'workerToken' || event.key === null) {
+      window.location.reload();
+    } else {
+      onChange();
+    }
+  }
+  window.addEventListener('storage', onStorage);
+  return () => window.removeEventListener('storage', onStorage);
 }
 
 function readWorkerName() {
@@ -19,12 +27,15 @@ function readWorkerName() {
   }
 }
 
+const noSubscription = () => () => {};
 const anonymous = () => '';
 
 export default function WorkerLayout({ children }) {
   // The layout stays mounted when login redirects to the dashboard.
   const login = usePathname() === '/worker/login';
-  const name = useSyncExternalStore(subscribeToWorker, login ? anonymous : readWorkerName, anonymous);
+  const name = useSyncExternalStore(login ? noSubscription : subscribeToWorker, login ? anonymous : readWorkerName, anonymous);
+
+  if (login) return children;
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col" >

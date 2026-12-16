@@ -15,6 +15,7 @@ export default function WorkerPage() {
 
   const [isCheckedIn, setIsCheckedIn] = useState(false);
   const [initialAttendance, setInitialAttendance] = useState();
+  const [loadError, setLoadError] = useState('');
   const [attendanceLoading, setAttendanceLoading] = useState(true);
 
   const [poll] = useState(waitingPoller);
@@ -32,8 +33,6 @@ export default function WorkerPage() {
 
       const res = await api.get('/attendance/me');
 
-      console.log('WORKER ATTENDANCE:', res);
-
       const attendance = res?.data?.attendance ?? null;
       setInitialAttendance(attendance);
 
@@ -44,13 +43,8 @@ export default function WorkerPage() {
       setIsCheckedIn(checkedIn);
 
       return checkedIn;
-    } catch (err) {
-      console.error(
-        'FAILED TO FETCH ATTENDANCE:',
-        err
-      );
-
-      setIsCheckedIn(false);
+    } catch {
+      setLoadError('Unable to load attendance.');
 
       return false;
     } finally {
@@ -64,20 +58,15 @@ export default function WorkerPage() {
 
   const fetchActiveWash = useCallback(async () => {
     try {
-      const res = await api.get('/Orders/my-active-wash');
-
-      console.log('ACTIVE WASH RESPONSE:', res);
+      const res = await api.get('/Orders/my-active-wash', { cache: 'no-store' });
 
       const order = res?.data?.washOrder;
 
-      if (order && order.status === 'washing') {
-        setActiveWash(order);
-        setLoading(false);
-      } else {
-        setActiveWash(null);
-      }
-    } catch (err) {
-      console.error('FAILED TO FETCH ACTIVE WASH:', err);
+      if (order !== null && order?.status !== 'washing') throw new Error();
+      setActiveWash(order);
+      return order;
+    } catch {
+      setLoadError('Unable to verify active washes.');
     }
   }, []);
 
@@ -89,23 +78,14 @@ export default function WorkerPage() {
     try {
       const res = await api.get('/Orders/waiting');
 
-      console.log('WORKER RESPONSE:', res);
-
       const cars = res?.data?.washOrders || [];
-
-      console.log('WAITING CARS:', cars);
 
       const waiting = cars.filter(
         (car) => car.status === 'waiting'
       );
 
       if (current()) setWaitingCars(waiting);
-    } catch (err) {
-      console.error(
-        'FAILED TO FETCH WAITING CARS:',
-        err
-      );
-
+    } catch {
       // Keep the current UI state if polling temporarily fails.
     } finally {
       if (current()) setLoading(false);
@@ -119,11 +99,10 @@ export default function WorkerPage() {
   useEffect(() => {
     let cancelled = false;
     const initializeWorker = async () => {
-      const checkedIn = await fetchAttendance();
+      const [checkedIn, order] = await Promise.all([fetchAttendance(), fetchActiveWash()]);
       if (cancelled) return;
-      if (checkedIn) await fetchActiveWash();
-      else setLoading(false);
-      if (!cancelled) setInitialized(true);
+      if (order || !checkedIn) setLoading(false);
+      setInitialized(true);
     };
     queueMicrotask(() => { if (!cancelled) initializeWorker(); });
     return () => { cancelled = true; };
@@ -137,6 +116,16 @@ export default function WorkerPage() {
   // =========================
   // LOADING
   // =========================
+
+  if (loadError) {
+    return (
+      <div role="alert" className="mt-12 text-center">
+        <p>{loadError} Check your connection and try again.</p>
+        <button className="mt-4 rounded-lg bg-slate-900 px-5 py-3 text-white"
+          onClick={() => window.location.reload()}>Retry</button>
+      </div>
+    );
+  }
 
   if (loading || attendanceLoading) {
     return (
@@ -164,23 +153,18 @@ export default function WorkerPage() {
         }}
       />
 
-      {isCheckedIn && (
-        <>
-          {activeWash ? (
-            <ActiveWash
-              order={activeWash}
-              onFinish={() => setActiveWash(null)}
-            />
-          ) : (
-            <WaitingCars
-              cars={waitingCars}
-              onSubmitting={setSubmitting}
-              onStart={(order) => {
-                setActiveWash(order);
-              }}
-            />
-          )}
-        </>
+      {activeWash ? (
+        <ActiveWash
+          key={activeWash._id}
+          order={activeWash}
+          onFinish={fetchActiveWash}
+        />
+      ) : isCheckedIn && (
+        <WaitingCars
+          cars={waitingCars}
+          onSubmitting={setSubmitting}
+          onStart={setActiveWash}
+        />
       )}
     </div>
   );
