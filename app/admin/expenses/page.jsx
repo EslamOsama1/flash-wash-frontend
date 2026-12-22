@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { deletionPath, linkedSchedules, cairoDate, firstRecurrence, formatFirstDate } from '@/lib/monthlyExpense.mjs';
 
 const categoryLabels = {
     cleaning_supplies: 'Cleaning Supplies',
@@ -22,6 +23,11 @@ const emptyForm = {
 };
 
 export default function ExpensesPage() {
+    const [deletion, setDeletion] = useState(null);
+    const [deleting, setDeleting] = useState(false);
+    const [stoppedSources, setStoppedSources] = useState([]);
+    const [rules, setRules] = useState([]);
+    const [mode, setMode] = useState('');
     const [expenses, setExpenses] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -41,45 +47,38 @@ export default function ExpensesPage() {
     // Fetch Expenses
     // ==========================================
 
-    const fetchExpenses = async () => {
-        try {
-            setLoading(true);
-            setError('');
+    const fetchExpenses = () => api.get('/expenses')
+        .then(res => {
 
-            const res = await api.get('/expenses');
-
+            setStoppedSources(res.data?.stoppedSources || []);
+            setRules(res.data?.rules || []);
             setExpenses(res.data?.expenses || []);
-        } catch (err) {
+        }).catch(err => {
             console.error('Expenses error:', err);
 
             setError(
                 err?.message || 'Failed to load expenses'
             );
-        } finally {
-            setLoading(false);
-        }
-    };
+        }).finally(() => setLoading(false));
 
     // ==========================================
     // Fetch Business Settings
     // ==========================================
 
-    const fetchSettings = async () => {
-        try {
-            const res = await api.get('/business-settings');
+    const fetchSettings = () => api.get('/business-settings')
+        .then(res => {
 
             const settings = res.data?.settings;
 
             setWorkerCommission(settings?.workerCommission ?? '');
             setCafeCommission(settings?.cafeCommission ?? '');
-        } catch (err) {
+        }).catch(err => {
             console.error('Business settings error:', err);
 
             setError(
                 err?.message || 'Failed to load business settings'
             );
-        }
-    };
+        });
 
     useEffect(() => {
         fetchExpenses();
@@ -89,6 +88,9 @@ export default function ExpensesPage() {
     // ==========================================
     // Form
     // ==========================================
+
+    const choosingFirst = mode === 'enable' || form.repeat;
+    const suggestion = choosingFirst ? firstRecurrence(form) : null;
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -100,20 +102,40 @@ export default function ExpensesPage() {
     };
 
     const openAddForm = () => {
+        setMode('');
+        setError('');
         setEditingExpense(null);
-        setForm(emptyForm);
+        setForm({ ...emptyForm, date: cairoDate() });
         setShowForm(true);
     };
 
-    const openEditForm = (expense) => {
+    const toggleRule = async rule => {
+        if (!window.confirm((rule.paused ? 'Resume ' : 'Pause ') + rule.title + '? Paused dates are skipped.')) return;
+        setSaving(true);
+        try {
+            await api.patch('/expenses/' + rule._id + '/monthly', { paused: !rule.paused });
+            setLoading(true);
+            setError('');
+            await fetchExpenses();
+        } catch (err) {
+            window.alert(err.message || 'Could not change schedule');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const openEditForm = (expense, action = '') => {
+        setMode(action);
+        setError('');
         setEditingExpense(expense);
 
         setForm({
+            day: expense.day || 1,
             title: expense.title || '',
             category:
                 expense.category || 'cleaning_supplies',
             amount: expense.amount ?? '',
-            date: expense.date
+            date: action === 'enable' ? cairoDate(expense.date) : expense.date
                 ? new Date(expense.date)
                     .toISOString()
                     .split('T')[0]
@@ -159,22 +181,41 @@ export default function ExpensesPage() {
                 );
             }
 
-            if (!payload.amount || payload.amount <= 0) {
+            if (!mode && (!payload.amount || payload.amount <= 0)) {
                 throw new Error(
                     'Expense amount must be greater than 0'
                 );
             }
 
-            if (editingExpense) {
+            const recurrence = { day: Number(form.day ?? 1) };
+            if (choosingFirst) {
+                // The form may have stayed open past midnight in Cairo.
+                const current = firstRecurrence(form);
+                if (!current.valid) throw new Error('Enter a valid expense date and monthly day.');
+                if (current.first !== suggestion.first) {
+                    throw new Error('The first automatic expense date changed. Review the preview and save again.');
+                }
+                recurrence.first = current.first;
+            }
+            if (mode === 'enable') {
+                await api.post('/expenses/' + editingExpense._id + '/monthly', recurrence);
+            } else if (mode === 'rule') {
+                const { title, amount, category, description } = payload;
+                await api.patch('/expenses/' + editingExpense._id + '/monthly',
+                    { title, amount, category, description, day: recurrence.day });
+            } else if (editingExpense) {
                 await api.patch(
                     `/expenses/${editingExpense._id}`,
                     payload
                 );
             } else {
+                if (form.repeat) payload.recurrence = recurrence;
                 await api.post('/expenses', payload);
             }
 
             closeForm();
+            setLoading(true);
+            setError('');
             await fetchExpenses();
         } catch (err) {
             console.error('Save expense error:', err);
@@ -244,27 +285,33 @@ export default function ExpensesPage() {
     // Delete Expense
     // ==========================================
 
-    const handleDelete = async (expense) => {
-        const confirmed = window.confirm(
-            `Delete "${expense.title}"?`
-        );
+    const handleDelete = expense => {
+        const schedules = linkedSchedules(expense, rules);
+        if (schedules.length) {
+            setDeletion({ expense, schedules, selected: schedules[0]._id });
+        } else if (window.confirm('Delete "' + expense.title + '"?')) {
+            deleteExpense(expense);
+        }
+    };
 
-        if (!confirmed) return;
-
+    const deleteExpense = async (expense, stopRule) => {
+        if (deleting) return;
+        setDeleting(true);
         try {
             setError('');
-
-            await api.delete(
-                `/expenses/${expense._id}`
-            );
-
+            await api.delete(deletionPath(expense, stopRule));
+            setDeletion(null);
+            setLoading(true);
+            setError('');
             await fetchExpenses();
         } catch (err) {
             console.error('Delete expense error:', err);
 
-            setError(
-                err?.message || 'Failed to delete expense'
-            );
+            const message = err?.message || 'Failed to delete expense';
+            if (deletion) setDeletion({ ...deletion, error: message });
+            else setError(message);
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -580,6 +627,10 @@ export default function ExpensesPage() {
 
                                                 <div className="flex justify-end gap-2" >
 
+                                                    {!stoppedSources.includes(expense._id) && !rules.some(rule => rule._id === expense._id) && (
+                                                        <button className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700"
+                                                            onClick={() => openEditForm(expense, 'enable')}>Repeat Monthly</button>
+                                                    )}
                                                     <button
                                                         onClick={() =>
                                                             openEditForm(
@@ -619,19 +670,76 @@ export default function ExpensesPage() {
 
             </div >
 
+            <section className="my-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h2 className="text-xl font-bold text-slate-900">Recurring Expenses</h2>
+                <p className="my-2 text-sm text-slate-500">Schedules use Cairo time. Editing or deleting a recorded expense leaves its schedule unchanged.</p>
+                {loading ? 'Loading schedules...' : !rules.length && 'No monthly expenses yet.'}
+                {rules.map(rule => (
+                    <div key={rule._id} className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 py-4 text-sm text-slate-700">
+                        <div className="min-w-0 break-words"><strong>{rule.title}</strong><br />{categoryLabels[rule.category]} - {rule.amount.toLocaleString()} EGP</div>
+                        <div>Day {rule.day} - {rule.paused ? 'Paused' : 'Active - Next ' + rule.next}</div>
+                        <div className="flex flex-wrap gap-2">
+                            <button disabled={saving} className="rounded-lg border px-3 py-2" onClick={() => openEditForm(rule, 'rule')}>Edit schedule</button>
+                            <button disabled={saving} className="rounded-lg bg-slate-900 px-3 py-2 text-white" onClick={() => toggleRule(rule)}>{rule.paused ? 'Resume' : 'Pause'}</button>
+                        </div>
+                    </div>
+                ))}
+            </section>
+
+            {deletion && (
+                <dialog
+                    ref={node => { if (node && !node.open) node.showModal(); }}
+                    onCancel={event => {
+                        event.preventDefault();
+                        if (!deleting) setDeletion(null);
+                    }}
+                    aria-labelledby="delete-title"
+                    className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-xl backdrop:bg-black/40"
+                >
+                    <h2 id="delete-title" className="break-words text-xl font-bold">Delete {deletion.expense.title}?</h2>
+                    <p className="my-3 text-sm text-slate-600">
+                        Delete only this expense to keep the schedule unchanged. Stopping recurrence is permanent. All other recorded expenses will stay.
+                    </p>
+                    <fieldset disabled={deleting} className="min-w-0 space-y-3 text-sm font-medium disabled:opacity-60">
+                        {deletion.schedules.length > 1 ? (
+                            <label className="block">Schedule to stop
+                                <select className="mt-1 w-full rounded-lg border p-2" value={deletion.selected}
+                                    onChange={e => setDeletion({ ...deletion, selected: e.target.value })}>
+                                    {deletion.schedules.map(rule => (
+                                        <option key={rule._id} value={rule._id}>
+                                            {rule._id === deletion.expense._id ? 'Started here' : 'Generated this expense'} - {rule.title}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                        ) : (
+                            <p className="break-words">Monthly schedule: {deletion.schedules[0].title}</p>
+                        )}
+                        {deletion.error && <p role="alert" className="text-red-600">{deletion.error}</p>}
+                        {deleting && <p role="status">Deleting...</p>}
+                        <button className="w-full rounded-lg bg-slate-900 p-3 text-white"
+                            onClick={() => deleteExpense(deletion.expense)}>Delete Expense Only</button>
+                        <button className="w-full rounded-lg bg-red-600 p-3 text-white"
+                            onClick={() => deleteExpense(deletion.expense, deletion.selected)}>Delete &amp; Stop Recurrence</button>
+                        <button className="w-full rounded-lg border border-slate-200 p-3"
+                            onClick={() => setDeletion(null)}>Cancel</button>
+                    </fieldset>
+                </dialog>
+            )}
+
             {/* Add / Edit Modal */}
 
             {
                 showForm && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" >
 
-                        <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl" >
+                        <div className="max-h-[90dvh] min-w-0 overflow-y-auto w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl" >
 
                             <div className="mb-6 flex items-center justify-between" >
 
                                 <div>
                                     <h2 className="text-xl font-bold text-slate-900">
-                                        {editingExpense
+                                        {mode === 'enable' ? 'Repeat Monthly' : mode === 'rule' ? 'Edit schedule' : editingExpense
                                             ? 'Edit Expense'
                                             : 'Add Expense'}
                                     </h2>
@@ -655,6 +763,9 @@ export default function ExpensesPage() {
                                 className="space-y-4"
                             >
 
+                                {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+                                {mode === 'enable' && <p className="break-words font-semibold">{form.title} - {form.amount} EGP</p>}
+                                <fieldset hidden={mode === 'enable'} disabled={mode === 'enable'} className="min-w-0 space-y-4">
                                 <div>
                                     <label className="mb-2 block text-sm font-medium text-slate-700">
                                         Title
@@ -730,8 +841,7 @@ export default function ExpensesPage() {
                                         />
                                     </div >
 
-                                    <div>
-                                        <label className="mb-2 block text-sm font-medium text-slate-700">
+                                    <div hidden={!!mode}><label className="mb-2 block text-sm font-medium text-slate-700">
                                             Date
                                         </label>
 
@@ -770,7 +880,29 @@ export default function ExpensesPage() {
                                     />
                                 </div >
 
-                                <div className="flex justify-end gap-3 pt-4" >
+                                </fieldset>
+                                {!editingExpense && (
+                                    <label className="flex items-center gap-2 text-sm font-medium text-slate-800">
+                                        <input type="checkbox" checked={!!form.repeat} onChange={e => setForm({ ...form, repeat: e.target.checked })} />
+                                        Repeat Monthly
+                                    </label>
+                                )}
+                                {(mode || form.repeat) && (
+                                    <div className="space-y-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-800">
+                                        <label className="block">Monthly recurrence day
+                                            <input required className="mt-1 block w-full rounded-lg border bg-white p-2" type="number" min="1" max="31" name="day" value={form.day ?? 1} onChange={handleChange} />
+                                        </label>
+                                        {choosingFirst && (
+                                            <p aria-live="polite" className={suggestion.valid ? 'font-semibold' : 'text-red-600'}>
+                                                {suggestion.valid
+                                                    ? 'First automatic expense: ' + formatFirstDate(suggestion.first)
+                                                    : 'Enter the expense date and a monthly day from 1 to 31.'}
+                                            </p>
+                                        )}
+                                        {mode === 'rule' && <p>Only future expenses change. Short months use the last day.</p>}
+                                    </div>
+                                )}
+                                <div className="flex flex-wrap justify-end gap-3 pt-4" >
 
                                     <button
                                         type="button"
@@ -791,7 +923,7 @@ export default function ExpensesPage() {
                                         {
                                             saving
                                                 ? 'Saving...'
-                                                : editingExpense
+                                                : mode ? 'Confirm' : editingExpense
                                                     ? 'Update Expense'
                                                     : 'Add Expense'
                                         }
