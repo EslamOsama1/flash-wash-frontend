@@ -3,6 +3,31 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 
+function CommissionFields({ pkg, disabled }) {
+    return ['worker', 'cafe'].map((key) => {
+        const name = key + 'Commission';
+        const id = pkg ? 'edit-' + name : name;
+        return (
+            <div key={name}>
+                <label htmlFor={id} className="mb-2 block text-sm font-medium text-slate-700">
+                    {key === 'worker' ? 'Worker' : 'Cafe'} Commission (EGP)
+                </label>
+                <input
+                    id={id}
+                    name={name}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    defaultValue={pkg?.[name] ?? 0}
+                    required
+                    disabled={disabled}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-slate-900 placeholder:text-slate-400 outline-none focus:border-slate-500"
+                />
+            </div>
+        );
+    });
+}
+
 export default function PackagesPage() {
     const [packages, setPackages] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -80,7 +105,7 @@ export default function PackagesPage() {
             setSaving(true);
             setError('');
 
-            const formData = new FormData();
+            const formData = new FormData(e.currentTarget);
 
             formData.append('name', name.trim());
             formData.append('type', type);
@@ -150,11 +175,14 @@ export default function PackagesPage() {
             setEditSaving(true);
             setError('');
 
+            const fields = new FormData(e.currentTarget);
             await api.patch(`/packages/${editingPackage._id}`, {
                 name: editName.trim(),
                 type: editType,
                 price: Number(editPrice),
                 cost: Number(editCost),
+                workerCommission: Number(fields.get('workerCommission')),
+                cafeCommission: Number(fields.get('cafeCommission')),
                 duration: Number(editDuration),
                 description: editDescription.trim(),
             });
@@ -439,6 +467,8 @@ export default function PackagesPage() {
                                     className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-slate-900 placeholder:text-slate-400 outline-none focus:border-slate-500"
                                 />
                             </div>
+
+                            <CommissionFields disabled={saving} />
 
                             {/* Duration */}
                             < div >
@@ -913,6 +943,8 @@ export default function PackagesPage() {
                                         className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-slate-900 placeholder:text-slate-400 outline-none focus:border-slate-500"
                                     />
                                 </div>
+
+                                <CommissionFields pkg={editingPackage} disabled={editSaving} />
 
                                 <div>
                                     <label className="mb-2 block text-sm font-medium text-slate-700">
