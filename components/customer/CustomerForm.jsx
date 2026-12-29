@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/shared/Button';
+import { storage } from '@/lib/storage';
 import { api } from '@/lib/api';
 import {
   Car,
@@ -73,6 +74,10 @@ export default function CustomerForm({ initialData, onSubmit, onDraft }) {
       setOpeningTime(opening || '');
       setClosingTime(closing || '');
       setWeeklyDaysOff(daysOff);
+      if (res.data.acceptingOrders === false) {
+        setBusinessStatus('closed');
+        return;
+      }
 
       const now = new Date();
 
@@ -172,17 +177,12 @@ export default function CustomerForm({ initialData, onSubmit, onDraft }) {
             };
 
             try {
-              const savedCustomerData = JSON.parse(
-                localStorage.getItem('customerData') || 'null'
-              );
+              const savedCustomerData = storage.get('customerData');
 
               if (savedCustomerData) {
                 savedCustomerData.helper = '';
 
-                localStorage.setItem(
-                  'customerData',
-                  JSON.stringify(savedCustomerData)
-                );
+                storage.set('customerData', savedCustomerData);
               }
             } catch (storageError) {
               console.error(

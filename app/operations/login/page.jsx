@@ -1,11 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 
 export default function OperationsLoginPage() {
-    const router = useRouter();
 
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
@@ -30,12 +28,13 @@ export default function OperationsLoginPage() {
                 );
             }
 
+            sessionStorage.removeItem('operationsBranch');
             localStorage.setItem(
                 'operationalManagerToken',
                 data.token
             );
 
-            router.push('/operations');
+            window.location.replace('/operations');
         } catch (error) {
             setError(
                 error.message ||

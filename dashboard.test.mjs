@@ -75,7 +75,7 @@ test('desktop and mobile render the full count on the active page and hide zero'
     const mocks = {
         'next/link': 'a', 'next/navigation': { usePathname: () => '/admin/needs-attention' },
         './AdminDashboardProvider': { useAdminDashboard: () => ({ count }) },
-        './LogoutButton': () => null, '@/lib/api': {},
+        '@/components/BranchSelector': () => null, './LogoutButton': () => null, '@/lib/api': {},
     };
     const out = {};
     new Function('require', 'exports', code)(id => mocks[id] ?? require(id), out);

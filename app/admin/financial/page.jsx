@@ -1,4 +1,5 @@
 'use client';
+import ReportScope from '@/components/admin/ReportScope';
 
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
@@ -54,13 +55,15 @@ export default function FinancialPage() {
     const fetchFinancial = async (
         selectedPeriod = period,
         selectedFrom = from,
-        selectedTo = to
+        selectedTo = to,
+        scope = financial?.scope || 'branch'
     ) => {
         try {
             setLoading(true);
             setError('');
 
             const params = new URLSearchParams();
+            params.set('scope', scope);
             params.set('period', selectedPeriod);
 
             if (
@@ -347,6 +350,8 @@ export default function FinancialPage() {
 
     return (
         <div className="min-h-screen bg-slate-50 p-6 md:p-8">
+            <ReportScope kind="financial" data={financial} loading={loading}
+                onChange={scope => fetchFinancial(period, from, to, scope)} />
             {/* HEADER */}
             <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                 <div>

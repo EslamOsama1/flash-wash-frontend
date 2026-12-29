@@ -1,5 +1,7 @@
 'use client';
 
+import WorkerBranches from '@/components/admin/WorkerBranches';
+
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 
@@ -1296,6 +1298,7 @@ export default function WorkersPage() {
 
                                             <div className="flex justify-end gap-4">
 
+                                                <WorkerBranches worker={worker} />
                                                 {/* Edit */}
                                                 <button
                                                     type="button"

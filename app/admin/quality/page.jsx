@@ -1,4 +1,5 @@
 'use client';
+import ReportScope from '@/components/admin/ReportScope';
 
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -123,7 +124,8 @@ export default function QualityPage() {
     const [error, setError] = useState('');
 
     const fetchQuality = async (
-        showRefresh = false
+        showRefresh = false,
+        scope = data?.scope || 'branch'
     ) => {
         try {
             setError('');
@@ -135,6 +137,7 @@ export default function QualityPage() {
             }
 
             const params = new URLSearchParams();
+            params.set('scope', scope);
 
             params.set(
                 'period',
@@ -255,6 +258,8 @@ export default function QualityPage() {
 
     return (
         <div className="min-w-0 space-y-6 pb-8" >
+            <ReportScope kind="quality" data={data} loading={loading || refreshing}
+                onChange={scope => fetchQuality(true, scope)} />
             {/* =========================
                 HEADER
             ========================= */}

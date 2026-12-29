@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { customerKey } from '@/lib/booking.mjs';
 import { storage } from '@/lib/storage';
 import { api } from '@/lib/api';
 import CustomerForm from './CustomerForm';
@@ -81,7 +82,7 @@ export default function CustomerFlow() {
 
   useEffect(() => {
     const sync = event => {
-      if (event.key === 'activeOrderId' && event.newValue && !submitting.current) {
+      if (event.key === customerKey('activeOrderId') && event.newValue && !submitting.current) {
         setIsInitializing(true);
         setRestoreAttempt(value => value + 1);
       }

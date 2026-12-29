@@ -5,6 +5,7 @@ import {
     ArrowRight, Check, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, Clock3,
     MessageCircle, MessagesSquare, Search, Send, UserRound,
 } from 'lucide-react';
+import { api } from '@/lib/api';
 import { pollInbox } from '../lib/whatsapp.mjs';
 
 const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
@@ -72,10 +73,11 @@ function Bubble({ message: m }) {
     </article>;
 }
 
-async function request(key, path, signal, data) {
+async function request(key, inbox, path, signal, data) {
     const response = await fetch(base + '/whatsapp/conversations' + path, {
         signal, cache: 'no-store', method: data ? 'POST' : 'GET',
-        headers: { Authorization: 'Bearer ' + localStorage.getItem(key), 'Content-Type': 'application/json' },
+        headers: { ...(inbox === 'unassigned' ? { 'X-Inbox': inbox } : { 'X-Branch-Id': inbox }),
+            Authorization: 'Bearer ' + localStorage.getItem(key), 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
     });
     if (!response.ok) throw new Error(({
@@ -96,7 +98,7 @@ function usePolling(load, dependencies) {
     return error;
 }
 
-function Thread({ id, tokenKey, back }) {
+function Thread({ id, tokenKey, back, inbox, branches, choose }) {
     const [chat, setChat] = useState(null);
     const [messages, setMessages] = useState([]);
     const [pages, setPages] = useState(1);
@@ -113,7 +115,7 @@ function Thread({ id, tokenKey, back }) {
     const retry = useRef(null);
     const url = '/' + id;
     const error = usePolling(async signal => {
-        const result = await request(tokenKey, url + '/messages?pages=' + pages, signal);
+        const result = await request(tokenKey, inbox, url + '/messages?pages=' + pages, signal);
         if (signal.aborted) return;
         const box = scroll.current;
         const first = [...box.children].find(el => el.offsetTop + el.offsetHeight > box.scrollTop);
@@ -127,9 +129,9 @@ function Thread({ id, tokenKey, back }) {
         setMore(result.messages.length === pages * 50 && pages < 20);
         if (result.chat.unread && document.visibilityState === 'visible') {
             const { unread, lastIncoming } = result.chat;
-            await request(tokenKey, url + '/read', signal, { unread, lastIncoming });
+            await request(tokenKey, inbox, url + '/read', signal, { unread, lastIncoming });
         }
-    }, [id, tokenKey, pages, refresh]);
+    }, [id, tokenKey, inbox, pages, refresh]);
 
     useLayoutEffect(() => {
         const box = scroll.current;
@@ -151,7 +153,7 @@ function Thread({ id, tokenKey, back }) {
         setFailure('');
         retry.current ||= crypto.randomUUID();
         try {
-            await request(tokenKey, url + '/messages', AbortSignal.timeout(25000),
+            await request(tokenKey, inbox, url + '/messages', AbortSignal.timeout(25000),
                 { text: draft, clientId: retry.current });
             setDraft('');
             retry.current = null;
@@ -193,6 +195,25 @@ function Thread({ id, tokenKey, back }) {
             })}
         </div>
         {failure && <Notice>{failure}</Notice>}
+        {inbox === 'unassigned' ? <form className="flex gap-3 border-t border-slate-200 p-4" onSubmit={async event => {
+            event.preventDefault();
+            const branchId = new FormData(event.currentTarget).get('branchId');
+            if (!confirm('تعيين جميع رسائل هذه المحادثة غير المعينة للفرع المحدد؟')) return;
+            setSending(true);
+            try {
+                await request(tokenKey, inbox, url + '/assign', AbortSignal.timeout(15000), { branchId });
+                choose(branchId);
+            } catch {
+                setFailure('تعذر تعيين المحادثة. يرجى تحديث الصفحة.');
+                setSending(false);
+            }
+        }}>
+            <select aria-label="الفرع" required name="branchId" defaultValue="" className="min-w-0 flex-1 rounded-lg border p-2">
+                <option value="" disabled>اختر الفرع</option>
+                {branches.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
+            </select>
+            <button disabled={!chat || sending} className="rounded-lg bg-blue-600 px-4 text-white">تعيين المحادثة</button>
+        </form> : <>
         {chat && expired && <p className="flex items-center gap-2 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
             <Clock3 size={17} className="shrink-0" />الرد متاح فقط خلال ٢٤ ساعة من آخر رسالة للعميل. انتظر رسالة جديدة.
         </p>}
@@ -202,19 +223,35 @@ function Thread({ id, tokenKey, back }) {
             <button aria-label="إرسال" disabled={expired || sending || !draft.trim()} className="grid size-12 shrink-0 place-items-center rounded-full bg-blue-600 text-white enabled:hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500">
                 {sending ? <Clock3 size={20} /> : <Send size={20} className="-rotate-[135deg]" />}
             </button>
-        </form>
+        </form></>}
     </section>;
 }
 
 export default function Inbox({ tokenKey }) {
+    const [branches, setBranches] = useState([]);
+    const [inbox, choose] = useState('');
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+        api.get('/branches').then(({ data }) => {
+            const selected = sessionStorage.getItem(tokenKey === 'adminToken' ? 'adminBranch' : 'operationsBranch');
+            setBranches(data.branches);
+            choose(data.branches.some(b => b._id === selected) ? selected : data.current);
+        }).catch(() => setFailed(true));
+    }, [tokenKey]);
+    if (failed) return <Notice>تعذر تحميل الفروع</Notice>;
+    if (!inbox) return null;
+    return <BranchInbox key={inbox} {...{ tokenKey, inbox, branches, choose }} />;
+}
+
+function BranchInbox({ tokenKey, inbox, branches, choose }) {
     const [id, select] = useState('');
     const [query, search] = useState('');
     const [page, setPage] = useState(1);
     const [rows, setRows] = useState(null);
     const error = usePolling(async signal => {
-        const data = await request(tokenKey, '?page=' + page + '&q=' + encodeURIComponent(query), signal);
+        const data = await request(tokenKey, inbox, '?page=' + page + '&q=' + encodeURIComponent(query), signal);
         if (!signal.aborted) setRows(data);
-    }, [tokenKey, page, query, id]);
+    }, [tokenKey, inbox, page, query, id]);
     return <div dir="rtl" lang="ar" className={`text-slate-900 md:p-3 xl:p-5 [font-family:Tahoma,Arial,sans-serif] ${tokenKey === 'adminToken' ? 'h-[calc(100dvh-4rem)] lg:h-dvh' : 'h-full'}`}>
         <div className="flex h-full overflow-hidden border-slate-200 bg-white md:rounded-2xl md:border md:shadow-sm">
             <aside className={`${id ? 'hidden' : 'flex'} w-full shrink-0 flex-col border-slate-200 md:w-64 md:border-e md:flex lg:w-72 xl:w-84 2xl:w-96`}>
@@ -222,6 +259,11 @@ export default function Inbox({ tokenKey }) {
                     <span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><MessageCircle size={23} /></span>
                     واتساب
                 </h1>
+                <select aria-label="صندوق الوارد" className="mx-4 mb-3 rounded-xl border border-slate-200 p-2"
+                    value={inbox} onChange={event => choose(event.target.value)}>
+                    {branches.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
+                    <option value="unassigned">غير معيّن · Unassigned</option>
+                </select>
                 <label className="mx-4 mb-4 flex items-center gap-2 rounded-xl bg-slate-100 px-3 text-slate-500 focus-within:ring-2 focus-within:ring-blue-200">
                     <Search size={18} className="shrink-0" />
                     <input aria-label="بحث بالاسم أو رقم الهاتف" placeholder="بحث بالاسم أو رقم الهاتف" value={query}
@@ -257,7 +299,7 @@ export default function Inbox({ tokenKey }) {
                     <button disabled={rows?.length !== 30} onClick={() => setPage(page + 1)} className="flex items-center gap-1 rounded-lg px-2 py-3 enabled:hover:bg-blue-50 disabled:text-slate-400">التالي<ChevronLeft size={16} /></button>
                 </footer>
             </aside>
-            {id ? <Thread key={id} id={id} tokenKey={tokenKey} back={() => select('')} /> :
+            {id ? <Thread key={id} {...{ id, tokenKey, inbox, branches, choose }} back={() => select('')} /> :
                 <div className="hidden flex-1 flex-col items-center justify-center bg-slate-50 px-6 text-center md:flex">
                     <span className="mb-5 grid size-20 place-items-center rounded-full bg-blue-100/70 text-blue-600"><MessagesSquare size={38} strokeWidth={1.6} /></span>
                     <h2 className="text-xl font-bold">محادثات واتساب</h2>

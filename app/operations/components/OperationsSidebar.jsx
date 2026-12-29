@@ -1,5 +1,6 @@
 'use client';
 
+import BranchSelector from '@/components/BranchSelector';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -57,6 +58,7 @@ export default function OperationsSidebar({ mobile = false }) {
 
             {/* Navigation */}
             <nav className="flex-1 space-y-2 p-4">
+                <BranchSelector role="operations" />
 
                 {menuItems.map((item) => {
                     const Icon = item.icon;

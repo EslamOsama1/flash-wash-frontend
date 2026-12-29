@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import BranchSelector from '@/components/BranchSelector';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAdminDashboard } from './AdminDashboardProvider';
@@ -8,6 +9,7 @@ import LogoutButton from './LogoutButton';
 import { api } from '@/lib/api';
 
 import {
+    Building2,
     LayoutDashboard,
     MessageCircle,
     ClipboardList,
@@ -26,6 +28,7 @@ import {
 
 const menuItems = [
     { label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
+    { label: 'Branches', href: '/admin/branches', icon: Building2 },
     { label: 'Orders', href: '/admin/orders', icon: ClipboardList },
     { label: 'WhatsApp', href: '/admin/whatsapp', icon: MessageCircle },
     { label: 'Needs Attention', href: '/admin/needs-attention', icon: AlertTriangle },
@@ -193,6 +196,7 @@ export default function AdminSidebar() {
                 </div>
 
                 <nav className="flex-1 overflow-y-auto px-4 py-6" aria-label="Admin pages">
+                <BranchSelector />
                     <p className="mb-3 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">Management</p>
                     <div className="space-y-1.5">
                         {menuItems.map((item) => {
@@ -274,6 +278,7 @@ export default function AdminSidebar() {
 
             {/* NAVIGATION */}
             <nav className="flex-1 overflow-y-auto px-4 py-6">
+                <BranchSelector />
                 <p className="mb-3 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     Management
                 </p>

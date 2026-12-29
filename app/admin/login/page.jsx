@@ -1,11 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 
 export default function AdminLoginPage() {
-    const router = useRouter();
 
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
@@ -31,13 +29,14 @@ export default function AdminLoginPage() {
             }
 
             // Save token for API requests
+            sessionStorage.removeItem('adminBranch');
             localStorage.setItem('adminToken', token);
 
             // Save token for Next.js middleware
             document.cookie = `adminToken=${token}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`;
 
             // Go to admin dashboard
-            router.push('/admin');
+            window.location.replace('/admin');
 
         } catch (err) {
             console.error('ADMIN LOGIN ERROR:', err);
